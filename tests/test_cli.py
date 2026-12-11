@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 import responses
 
-import insee.__main__ as cli_module
-from insee.__main__ import _number, cli, main
+import insee.cli as cli_module
+from insee.cli import _number, cli, main
 from tests.conftest import CPI, FLOW, KEY, UNEMPLOYMENT, add_route, add_structure
 
 

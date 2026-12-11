@@ -38,6 +38,6 @@ Exceptions
 Command line
 ------------
 
-.. autofunction:: insee.__main__.main
+.. autofunction:: insee.cli.main
 
-.. autofunction:: insee.__main__.cli
+.. autofunction:: insee.cli.cli

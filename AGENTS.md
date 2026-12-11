@@ -23,12 +23,14 @@ Layout:
   - `sdmx_data.py`: the `StructureSpecificData` parser and INSEE's period
     labels (bimonthly `2024-B1`): the pieces `wrapkit.sdmx` lacks.
   - `exceptions.py`: `InseeError` and its subclasses.
-  - `__main__.py`: the Fire CLI (`InseeCLI`; `main`, which returns the
+  - `cli.py`: the Fire CLI (`InseeCLI`; `main`, which returns the
     command's value for callers and tests; `cli`, the console-script entry
     point, which returns `None` so a successful command exits 0 and switches
-    redirected output to UTF-8); also enables `python -m insee`.
-  - `_version.py`: `__version__` (its own module so the client can read it
-    for the User-Agent); `__init__.py` re-exports; `py.typed` marks it typed.
+    redirected output to UTF-8).
+  - `__main__.py`: only calls `insee.cli.cli`, so `python -m insee` works.
+  - `__init__.py`: re-exports the public API and defines `__version__` (the
+    client imports it inside `InseeClient.__init__` for the User-Agent);
+    `py.typed` marks the package typed.
 - `tests/`: network-mocked pytest suite plus one `live` test (deselected by
   default); `tests/fixtures/` holds answers recorded on 2026-12-11, some
   trimmed, and one made-up file (see its `NOTICE.md`).
@@ -215,7 +217,7 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
   `add_structure`; unregistered URLs fail the test.
 - The autouse fixtures record wrapkit's sleeps, reset the shared throttle,
   point the home directory at a temporary folder and undo CLI logging.
-- CLI tests drive `insee.__main__.main([...])` with an argv list.
+- CLI tests drive `insee.cli.main([...])` with an argv list.
 - New fixtures: keep them small, list them in `tests/fixtures/NOTICE.md`,
   saying whether they were trimmed or made up.
 
@@ -234,7 +236,7 @@ wheel leave `tests/` out).
 - **Commit as the repo owner.** Do not skip hooks or bypass signing.
 - **Releasing** (SemVer): move the `[Unreleased]` changelog items under a new
   version; bump the version in `pyproject.toml`, `CITATION.cff`
-  (`version`, `date-released`), `src/insee/_version.py`, the README citation
+  (`version`, `date-released`), `src/insee/__init__.py`, the README citation
   and `uv.lock`; commit, push, wait for CI; `git tag -a vX.Y.Z` and
   `gh release create vX.Y.Z`.
 - Publishing a GitHub release runs `.github/workflows/publish.yml` (no manual
