@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mes:Structure xmlns:com="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common" xmlns:mes="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:str="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure">
+  <mes:Header>
+    <mes:ID>dataflows_*_1797005001726</mes:ID>
+    <mes:Test>false</mes:Test>
+    <mes:Prepared>2026-12-11T17:03:21.726+01:00</mes:Prepared>
+    <mes:Sender id="FR1">
+      <com:Name xml:lang="fr">Institut national de la statistique et des études économiques</com:Name>
+    </mes:Sender>
+    <mes:Receiver id="unknown" />
+    <mes:Source xml:lang="fr">Banque de données macro-économiques</mes:Source>
+  </mes:Header>
+  <mes:Structures>
+    <str:Dataflows>
+      <str:Dataflow id="BALANCE-PAIEMENTS" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=FR1:BALANCE-PAIEMENTS(1.0)" agencyID="FR1" version="1.0">
+        <com:Annotations>
+          <com:Annotation>
+            <com:AnnotationURL>https://www.insee.fr/fr/statistiques/series/103212755</com:AnnotationURL>
+          </com:Annotation>
+          <com:Annotation>
+            <com:AnnotationText xml:lang="fr">Nombre de séries : 197</com:AnnotationText>
+          </com:Annotation>
+        </com:Annotations>
+        <com:Name xml:lang="fr">Balance des paiements</com:Name>
+        <com:Name xml:lang="en">Balance of payments</com:Name>
+        <str:Structure>
+          <Ref id="BALANCE-PAIEMENTS" version="1.0" agencyID="FR1" package="datastructure" class="DataStructure" />
+        </str:Structure>
+      </str:Dataflow>
+      <str:Dataflow id="CHOMAGE-TRIM-NATIONAL" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=FR1:CHOMAGE-TRIM-NATIONAL(1.0)" agencyID="FR1" version="1.0">
+        <com:Annotations>
+          <com:Annotation>
+            <com:AnnotationURL>https://www.insee.fr/fr/statistiques/series/103167923</com:AnnotationURL>
+          </com:Annotation>
+          <com:Annotation>
+            <com:AnnotationText xml:lang="fr">Nombre de séries : 261</com:AnnotationText>
+          </com:Annotation>
+        </com:Annotations>
+        <com:Name xml:lang="fr">Chômage, taux de chômage par sexe et âge (sens BIT)</com:Name>
+        <com:Name xml:lang="en">Unemployment, unemployment rate and halo by sex and age (ILO)</com:Name>
+        <str:Structure>
+          <Ref id="CHOMAGE-TRIM-NATIONAL" version="1.0" agencyID="FR1" package="datastructure" class="DataStructure" />
+        </str:Structure>
+      </str:Dataflow>
+      <str:Dataflow id="CLIMAT-AFFAIRES" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=FR1:CLIMAT-AFFAIRES(1.0)" agencyID="FR1" version="1.0">
+        <com:Annotations>
+          <com:Annotation>
+            <com:AnnotationURL>https://www.insee.fr/fr/statistiques/series/103047029</com:AnnotationURL>
+          </com:Annotation>
+          <com:Annotation>
+            <com:AnnotationText xml:lang="fr">Nombre de séries : 3</com:AnnotationText>
+          </com:Annotation>
+        </com:Annotations>
+        <com:Name xml:lang="fr">Indicateurs synthétiques du climat des affaires</com:Name>
+        <com:Name xml:lang="en">Business climate composite indicators</com:Name>
+        <str:Structure>
+          <Ref id="CLIMAT-AFFAIRES" version="1.0" agencyID="FR1" package="datastructure" class="DataStructure" />
+        </str:Structure>
+      </str:Dataflow>
+      <str:Dataflow id="IPC-2015" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=FR1:IPC-2015(1.0)" agencyID="FR1" version="1.0">
+        <com:Annotations>
+          <com:Annotation>
+            <com:AnnotationURL>https://www.insee.fr/fr/statistiques/series/102342213</com:AnnotationURL>
+          </com:Annotation>
+          <com:Annotation>
+            <com:AnnotationText xml:lang="fr">Nombre de séries : 4225</com:AnnotationText>
+          </com:Annotation>
+        </com:Annotations>
+        <com:Name xml:lang="fr">Indices des prix à la consommation</com:Name>
+        <com:Name xml:lang="en">Consumer price index</com:Name>
+        <str:Structure>
+          <Ref id="IPC-2015" version="1.0" agencyID="FR1" package="datastructure" class="DataStructure" />
+        </str:Structure>
+      </str:Dataflow>
+      <str:Dataflow id="SERIES_BDM" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=FR1:SERIES_BDM(1.0)" agencyID="FR1" version="1.0">
+        <com:Annotations>
+          <com:Annotation>
+            <com:AnnotationURL>https://www.insee.fr/fr/statistiques?categorie=10</com:AnnotationURL>
+          </com:Annotation>
+          <com:Annotation>
+            <com:AnnotationText xml:lang="fr">Nombre de séries : 187177</com:AnnotationText>
+          </com:Annotation>
+        </com:Annotations>
+        <com:Name xml:lang="fr">Séries chronologiques de la BDM</com:Name>
+        <com:Name xml:lang="en">BDM time series</com:Name>
+        <str:Structure>
+          <Ref id="SERIES_BDM" version="1.0" agencyID="FR1" package="datastructure" class="DataStructure" />
+        </str:Structure>
+      </str:Dataflow>
+    </str:Dataflows>
+  </mes:Structures>
+</mes:Structure>

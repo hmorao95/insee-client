@@ -1,0 +1,783 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mes:Structure xmlns:com="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common" xmlns:mes="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:str="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure">
+  <mes:Header>
+    <mes:ID>dataflows_CHOMAGE-TRIM-NATIONAL_1797005052802</mes:ID>
+    <mes:Test>false</mes:Test>
+    <mes:Prepared>2026-12-11T17:04:12.802+01:00</mes:Prepared>
+    <mes:Sender id="FR1">
+      <com:Name xml:lang="fr">Institut national de la statistique et des études économiques</com:Name>
+    </mes:Sender>
+    <mes:Receiver id="unknown" />
+    <mes:Source xml:lang="fr">Banque de données macro-économiques</mes:Source>
+  </mes:Header>
+  <mes:Structures>
+    <str:Dataflows>
+      <str:Dataflow id="CHOMAGE-TRIM-NATIONAL" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=FR1:CHOMAGE-TRIM-NATIONAL(1.0)" agencyID="FR1" version="1.0">
+        <com:Annotations>
+          <com:Annotation>
+            <com:AnnotationURL>https://www.insee.fr/fr/statistiques/series/103167923</com:AnnotationURL>
+          </com:Annotation>
+          <com:Annotation>
+            <com:AnnotationText xml:lang="fr">Nombre de séries : 261</com:AnnotationText>
+          </com:Annotation>
+        </com:Annotations>
+        <com:Name xml:lang="fr">Chômage, taux de chômage par sexe et âge (sens BIT)</com:Name>
+        <com:Name xml:lang="en">Unemployment, unemployment rate and halo by sex and age (ILO)</com:Name>
+        <str:Structure>
+          <Ref id="CHOMAGE-TRIM-NATIONAL" version="1.0" agencyID="FR1" package="datastructure" class="DataStructure" />
+        </str:Structure>
+      </str:Dataflow>
+    </str:Dataflows>
+    <str:Codelists>
+      <str:Codelist id="CL_AGE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Codelist=FR1:CL_AGE(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Âge</com:Name>
+        <com:Name xml:lang="en">Age</com:Name>
+        <str:Code id="00-" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_AGE(1.0).00-">
+          <com:Name xml:lang="fr">Ensemble</com:Name>
+          <com:Name xml:lang="en">All ages</com:Name>
+        </str:Code>
+        <str:Code id="15-24" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_AGE(1.0).15-24">
+          <com:Name xml:lang="fr">De 15 à 24 ans</com:Name>
+          <com:Name xml:lang="en">From 15 to 24 years old</com:Name>
+        </str:Code>
+        <str:Code id="25-49" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_AGE(1.0).25-49">
+          <com:Name xml:lang="fr">De 25 à 49 ans</com:Name>
+          <com:Name xml:lang="en">From 25 to 49 years old</com:Name>
+        </str:Code>
+        <str:Code id="50-" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_AGE(1.0).50-">
+          <com:Name xml:lang="fr">50 ans et plus</com:Name>
+          <com:Name xml:lang="en">50 years old and over</com:Name>
+        </str:Code>
+      </str:Codelist>
+      <str:Codelist id="CL_CORRECTION" urn="urn:sdmx:org.sdmx.infomodel.codelist.Codelist=FR1:CL_CORRECTION(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Correction</com:Name>
+        <com:Name xml:lang="en">Correction</com:Name>
+        <str:Code id="BRUT" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).BRUT">
+          <com:Name xml:lang="fr">Non corrigé</com:Name>
+          <com:Name xml:lang="en">Uncorrected</com:Name>
+        </str:Code>
+        <str:Code id="CJO" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).CJO">
+          <com:Name xml:lang="fr">Corrigé du nombre de jours ouvrables</com:Name>
+          <com:Name xml:lang="en">Working-day adjusted</com:Name>
+        </str:Code>
+        <str:Code id="CVS" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).CVS">
+          <com:Name xml:lang="fr">Corrigé des variations saisonnières</com:Name>
+          <com:Name xml:lang="en">Seasonal adjusted</com:Name>
+        </str:Code>
+        <str:Code id="CVS-BIAIS" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).CVS-BIAIS">
+          <com:Name xml:lang="fr">Corrigé du biais et des variations saisonnières</com:Name>
+          <com:Name xml:lang="en">Bias and seasonally adjusted</com:Name>
+        </str:Code>
+        <str:Code id="CVS-CJO" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).CVS-CJO">
+          <com:Name xml:lang="fr">Corrigé des variations saisonnières et du nombre de jours ouvrables</com:Name>
+          <com:Name xml:lang="en">Seasonally and working-day adjusted</com:Name>
+        </str:Code>
+        <str:Code id="CVS-EC" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).CVS-EC">
+          <com:Name xml:lang="fr">Données corrigées des variations saisonnières et des effets calendaires</com:Name>
+          <com:Name xml:lang="en">Data adjusted for seasonal variations and calendar effects</com:Name>
+        </str:Code>
+        <str:Code id="CVS-FISC" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).CVS-FISC">
+          <com:Name xml:lang="fr">Corrigé des mesures fiscales et des variations saisonnières</com:Name>
+          <com:Name xml:lang="en">Seasonally and tax adjusted</com:Name>
+        </str:Code>
+        <str:Code id="EST_BRUT" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).EST_BRUT">
+          <com:Name xml:lang="fr">Données estimées brutes</com:Name>
+          <com:Name xml:lang="en">Estimated raw data</com:Name>
+        </str:Code>
+        <str:Code id="RECALAGE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_CORRECTION(1.0).RECALAGE">
+          <com:Name xml:lang="fr">Recalage</com:Name>
+          <com:Name xml:lang="en">Updating</com:Name>
+        </str:Code>
+      </str:Codelist>
+      <str:Codelist id="CL_INDICATEUR" urn="urn:sdmx:org.sdmx.infomodel.codelist.Codelist=FR1:CL_INDICATEUR(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Indicateur</com:Name>
+        <com:Name xml:lang="en">Indicator</com:Name>
+        <str:Code id="CTTXC" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_INDICATEUR(1.0).CTTXC">
+          <com:Name xml:lang="fr">Taux de chômage</com:Name>
+          <com:Name xml:lang="en">Unemployment rate</com:Name>
+        </str:Code>
+        <str:Code id="HALO" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_INDICATEUR(1.0).HALO">
+          <com:Name xml:lang="fr">Personnes dans le halo autour du chômage</com:Name>
+          <com:Name xml:lang="en">Persons in the unemployment halo</com:Name>
+        </str:Code>
+      </str:Codelist>
+      <str:Codelist id="CL_NATURE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Codelist=FR1:CL_NATURE(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Nature</com:Name>
+        <com:Name xml:lang="en">Nature</com:Name>
+        <str:Code id="TAUX" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_NATURE(1.0).TAUX">
+          <com:Name xml:lang="fr">Taux</com:Name>
+          <com:Name xml:lang="en">Rate</com:Name>
+        </str:Code>
+        <str:Code id="VALEUR_ABSOLUE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_NATURE(1.0).VALEUR_ABSOLUE">
+          <com:Name xml:lang="fr">Valeur absolue</com:Name>
+          <com:Name xml:lang="en">Absolute value</com:Name>
+        </str:Code>
+      </str:Codelist>
+      <str:Codelist id="CL_SERIE_ARRETEE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Codelist=FR1:CL_SERIE_ARRETEE(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Série arrêtée</com:Name>
+        <com:Name xml:lang="en">Stopped series</com:Name>
+        <str:Code id="FALSE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SERIE_ARRETEE(1.0).FALSE">
+          <com:Name xml:lang="fr">non</com:Name>
+          <com:Name xml:lang="en">no</com:Name>
+        </str:Code>
+        <str:Code id="SO" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SERIE_ARRETEE(1.0).SO">
+          <com:Name xml:lang="fr">sans objet</com:Name>
+          <com:Name xml:lang="en">not applicable</com:Name>
+        </str:Code>
+        <str:Code id="TRUE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SERIE_ARRETEE(1.0).TRUE">
+          <com:Name xml:lang="fr">oui</com:Name>
+          <com:Name xml:lang="en">yes</com:Name>
+        </str:Code>
+      </str:Codelist>
+      <str:Codelist id="CL_SEXE" urn="urn:sdmx:org.sdmx.infomodel.codelist.Codelist=FR1:CL_SEXE(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Sexe</com:Name>
+        <com:Name xml:lang="en">Gender</com:Name>
+        <str:Code id="0" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).0">
+          <com:Name xml:lang="fr">Ensemble</com:Name>
+          <com:Name xml:lang="en">All</com:Name>
+        </str:Code>
+        <str:Code id="1" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).1">
+          <com:Name xml:lang="fr">Hommes</com:Name>
+          <com:Name xml:lang="en">Men</com:Name>
+        </str:Code>
+        <str:Code id="2" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).2">
+          <com:Name xml:lang="fr">Femmes</com:Name>
+          <com:Name xml:lang="en">Women</com:Name>
+        </str:Code>
+        <str:Code id="3" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).3">
+          <com:Name xml:lang="fr">Filles</com:Name>
+          <com:Name xml:lang="en">Girls</com:Name>
+        </str:Code>
+        <str:Code id="4" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).4">
+          <com:Name xml:lang="fr">Garçons</com:Name>
+          <com:Name xml:lang="en">Boys</com:Name>
+        </str:Code>
+        <str:Code id="5" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).5">
+          <com:Name xml:lang="fr">Transgenre</com:Name>
+          <com:Name xml:lang="en">Transgender</com:Name>
+        </str:Code>
+        <str:Code id="SO" urn="urn:sdmx:org.sdmx.infomodel.codelist.Code=FR1:CL_SEXE(1.0).SO">
+          <com:Name xml:lang="fr">Sans objet</com:Name>
+          <com:Name xml:lang="en">Not applicable</com:Name>
+        </str:Code>
+      </str:Codelist>
+    </str:Codelists>
+    <str:Concepts>
+      <str:ConceptScheme id="CONCEPTS_INSEE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.ConceptScheme=FR1:CONCEPTS_INSEE(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Concepts Insee</com:Name>
+        <com:Name xml:lang="en">Insee concepts</com:Name>
+        <str:Concept id="FREQ" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).FREQ">
+          <com:Name xml:lang="fr">Périodicité</com:Name>
+          <com:Name xml:lang="en">Frequency</com:Name>
+        </str:Concept>
+        <str:Concept id="INDICATEUR" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).INDICATEUR">
+          <com:Name xml:lang="fr">Indicateurs</com:Name>
+          <com:Name xml:lang="en">Indicators</com:Name>
+        </str:Concept>
+        <str:Concept id="NATURE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).NATURE">
+          <com:Name xml:lang="fr">Nature</com:Name>
+          <com:Name xml:lang="en">Nature</com:Name>
+        </str:Concept>
+        <str:Concept id="GEOGRAPHIE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).GEOGRAPHIE">
+          <com:Name xml:lang="fr">Zones géographiques</com:Name>
+          <com:Name xml:lang="en">Geographic areas</com:Name>
+        </str:Concept>
+        <str:Concept id="SEXE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).SEXE">
+          <com:Name xml:lang="fr">Sexe</com:Name>
+          <com:Name xml:lang="en">Gender</com:Name>
+        </str:Concept>
+        <str:Concept id="AGE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).AGE">
+          <com:Name xml:lang="fr">Âge</com:Name>
+          <com:Name xml:lang="en">Age</com:Name>
+        </str:Concept>
+        <str:Concept id="UNITE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).UNITE">
+          <com:Name xml:lang="fr">Unité</com:Name>
+          <com:Name xml:lang="en">Unit</com:Name>
+        </str:Concept>
+        <str:Concept id="CORRECTION" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).CORRECTION">
+          <com:Name xml:lang="fr">Correction saisonnière</com:Name>
+          <com:Name xml:lang="en">Seasonal adjustment</com:Name>
+        </str:Concept>
+        <str:Concept id="UNIT_MULT" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).UNIT_MULT">
+          <com:Name xml:lang="fr">Puissance</com:Name>
+          <com:Name xml:lang="en">Unit multiplier</com:Name>
+        </str:Concept>
+        <str:Concept id="SERIE_ARRETEE" urn="urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=FR1:CONCEPTS_INSEE(1.0).SERIE_ARRETEE">
+          <com:Name xml:lang="fr">Série_arrêtée</com:Name>
+          <com:Name xml:lang="en">Stopped_series</com:Name>
+        </str:Concept>
+      </str:ConceptScheme>
+    </str:Concepts>
+    <str:DataStructures>
+      <str:DataStructure id="CHOMAGE-TRIM-NATIONAL" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=FR1:CHOMAGE-TRIM-NATIONAL(1.0)" agencyID="FR1" version="1.0">
+        <com:Name xml:lang="fr">Chômage, taux de chômage par sexe et âge (sens BIT)</com:Name>
+        <com:Name xml:lang="en">Unemployment, unemployment rate and halo by sex and age (ILO)</com:Name>
+        <str:DataStructureComponents>
+          <str:DimensionList id="DimensionDescriptor" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DimensionDescriptor=FR1:CHOMAGE-TRIM-NATIONAL(1.0).DimensionDescriptor">
+            <str:TimeDimension id="TIME_PERIOD" urn="urn:sdmx:org.sdmx.infomodel.datastructure.TimeDimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).TIME_PERIOD" position="1">
+              <str:ConceptIdentity>
+                <Ref id="TIME_PERIOD" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="ObservationalTimePeriod" />
+              </str:LocalRepresentation>
+            </str:TimeDimension>
+            <str:Dimension id="FREQ" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).FREQ" position="2">
+              <str:ConceptIdentity>
+                <Ref id="FREQ" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_PERIODICITE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="INDICATEUR" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).INDICATEUR" position="3">
+              <str:ConceptIdentity>
+                <Ref id="INDICATEUR" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_INDICATEUR" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="NATURE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).NATURE" position="4">
+              <str:ConceptIdentity>
+                <Ref id="NATURE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_NATURE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="REF_AREA" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).REF_AREA" position="5">
+              <str:ConceptIdentity>
+                <Ref id="GEOGRAPHIE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_ZONE_GEO" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="SEXE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).SEXE" position="6">
+              <str:ConceptIdentity>
+                <Ref id="SEXE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_SEXE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="AGE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).AGE" position="7">
+              <str:ConceptIdentity>
+                <Ref id="AGE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_AGE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="UNIT_MEASURE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).UNIT_MEASURE" position="8">
+              <str:ConceptIdentity>
+                <Ref id="UNITE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_UNITE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="CORRECTION" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).CORRECTION" position="9">
+              <str:ConceptIdentity>
+                <Ref id="CORRECTION" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_CORRECTION" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+            <str:Dimension id="SERIE_ARRETEE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=FR1:CHOMAGE-TRIM-NATIONAL(1.0).SERIE_ARRETEE" position="10">
+              <str:ConceptIdentity>
+                <Ref id="SERIE_ARRETEE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_SERIE_ARRETEE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+            </str:Dimension>
+          </str:DimensionList>
+          <str:AttributeList id="AttributeDescriptor" urn="urn:sdmx:org.sdmx.infomodel.datastructure.AttributeDescriptor=FR1:CHOMAGE-TRIM-NATIONAL(1.0).AttributeDescriptor">
+            <str:Attribute id="UNIT_MULT" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).UNIT_MULT" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="UNIT_MULT" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="Integer" minValue="0" maxValue="9" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="IDBANK" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).IDBANK" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="IDBANK" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="String" maxLength="9" pattern="[0-9]{9}" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="TITLE_FR" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).TITLE_FR" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="TITLE_FR" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="String" maxLength="240" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="TITLE_EN" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).TITLE_EN" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="TITLE_EN" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="String" maxLength="240" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="LAST_UPDATE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).LAST_UPDATE" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="LAST_UPDATE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="GregorianTimePeriod" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="DECIMALS" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).DECIMALS" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="DECIMALS" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="Integer" minValue="0" maxValue="9" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="OBS_STATUS" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).OBS_STATUS" assignmentStatus="Mandatory">
+              <str:ConceptIdentity>
+                <Ref id="OBS_STATUS" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_OBS_STATUS" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="OBS_QUAL" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).OBS_QUAL" assignmentStatus="Conditional">
+              <str:ConceptIdentity>
+                <Ref id="OBS_QUAL" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_OBS_QUAL" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="OBS_REV" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).OBS_REV" assignmentStatus="Conditional">
+              <str:ConceptIdentity>
+                <Ref id="OBS_REV" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_OBS_REV" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="OBS_CONF" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).OBS_CONF" assignmentStatus="Conditional">
+              <str:ConceptIdentity>
+                <Ref id="OBS_CONF" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_OBS_CONF" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="OBS_TYPE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).OBS_TYPE" assignmentStatus="Conditional">
+              <str:ConceptIdentity>
+                <Ref id="OBS_TYPE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:Enumeration>
+                  <Ref id="CL_OBS_TYPE" version="1.0" agencyID="FR1" package="codelist" class="Codelist" />
+                </str:Enumeration>
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+            <str:Attribute id="DATE_JO" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=FR1:CHOMAGE-TRIM-NATIONAL(1.0).DATE_JO" assignmentStatus="Conditional">
+              <str:ConceptIdentity>
+                <Ref id="DATE_JO" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+              <str:LocalRepresentation>
+                <str:TextFormat textType="GregorianTimePeriod" />
+              </str:LocalRepresentation>
+              <str:AttributeRelationship>
+                <str:Dimension>
+                  <Ref id="FREQ" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="INDICATEUR" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="NATURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="REF_AREA" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SEXE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="AGE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="UNIT_MEASURE" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="CORRECTION" />
+                </str:Dimension>
+                <str:Dimension>
+                  <Ref id="SERIE_ARRETEE" />
+                </str:Dimension>
+              </str:AttributeRelationship>
+            </str:Attribute>
+          </str:AttributeList>
+          <str:MeasureList id="MeasureDescriptor" urn="urn:sdmx:org.sdmx.infomodel.datastructure.MeasureDescriptor=FR1:CHOMAGE-TRIM-NATIONAL(1.0).MeasureDescriptor">
+            <str:PrimaryMeasure id="OBS_VALUE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.PrimaryMeasure=FR1:CHOMAGE-TRIM-NATIONAL(1.0).OBS_VALUE">
+              <str:ConceptIdentity>
+                <Ref id="OBS_VALUE" maintainableParentID="CONCEPTS_INSEE" maintainableParentVersion="1.0" agencyID="FR1" package="conceptscheme" class="Concept" />
+              </str:ConceptIdentity>
+            </str:PrimaryMeasure>
+          </str:MeasureList>
+        </str:DataStructureComponents>
+      </str:DataStructure>
+    </str:DataStructures>
+  </mes:Structures>
+</mes:Structure>

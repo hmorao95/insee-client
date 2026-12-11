@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "insee-client: A typed Python wrapper for INSEE's BDM macro-economic time series"
+abstract: >-
+  A typed Python wrapper for the SDMX web service of INSEE's BDM (Banque de
+  données macro-économiques) that fetches series by idbank or by dataflow and
+  key, lists dataflows and reads their structure, and returns long, tidy or
+  wide pandas DataFrames.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "132693995+hmorao95@users.noreply.github.com"
+version: "0.1.0"
+date-released: "2026-12-11"
+license: MIT
+repository-code: "https://github.com/hmorao95/insee-client"
+url: "https://github.com/hmorao95/insee-client"
+keywords:
+  - statistics
+  - france
+  - insee
+  - sdmx
+  - time series

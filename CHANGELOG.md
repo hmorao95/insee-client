@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- `InseeClient`, a typed wrapper over INSEE's BDM SDMX 2.1 web service
+  (`https://api.insee.fr/series/BDM`, keyless), in English or French
+  (`lang="en"` or `"fr"`), usable as a context manager.
+- `series()`: series by idbank (`data/SERIES_BDM/...`), split into requests of
+  400 idbanks, with `start` / `end`, `first_n` / `last_n`, and long (default),
+  `tidy=True` or `wide=True` output, or `as_polars=True`. Unknown idbanks are
+  logged; `SeriesNotFoundError` when none is known.
+- `data()`: the series of a dataflow that match a key string or a mapping of
+  dimension codes (`data/{dataflow}/{key}`), the key checked against the
+  dataflow's structure first.
+- `dataflows()` (with search, INSEE's English and French names, series counts
+  and insee.fr pages), `structure()`, `dimensions()`, `codes()` and
+  `codelist()`.
+- A parser of SDMX-ML `StructureSpecificData` messages into wrapkit's typed
+  long frame (`insee.sdmx_data`), keeping `OBS_STATUS`, `OBS_QUAL`, `OBS_TYPE`,
+  `OBS_REV`, `OBS_CONF` and `DATE_JO`, and reading bimonthly periods
+  (`2024-B1`); `wrapkit.sdmx` reads SDMX-CSV only, which INSEE does not offer.
+- `write()` (CSV, Excel, Parquet or JSON) and `update_csv()` for idbank
+  series.
+- A 30-requests-a-minute throttle (`RATE_LIMIT`, INSEE's terms of use),
+  retries for 429 and gateway errors, a challenge-page check
+  (`BotChallengeError`), an optional on-disk cache (off by default), and
+  `InseeError`, `InseeHTTPError` and `RequestTooLargeError`.
+- The `insee` command line (python-fire): `series`, `data`, `dataflows`,
+  `dimensions`, `codes`, `codelist` and `update-csv`, with `--out`, `--lang`,
+  `--log-level`, `--log-file`, `--requests-per-second`, `--cache-dir` and
+  `--no-cache`.
+- Network-free test suite on recorded answers, one opt-in live test, Sphinx
+  docs, CI, docs and release-triggered publish workflows.
+
+[Unreleased]: https://github.com/hmorao95/insee-client/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/insee-client/releases/tag/v0.1.0

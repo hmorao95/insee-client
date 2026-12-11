@@ -1,0 +1,1052 @@
+"""HTTP client for INSEE's BDM time series (the SDMX 2.1 web service).
+
+The public entry point is :class:`InseeClient`. It wraps the service under
+``https://api.insee.fr/series/BDM``: series by idbank
+(``data/SERIES_BDM/{idbanks}``), data of a dataflow by key
+(``data/{dataflow}/{key}``), the dataflow list (``dataflow/FR1/all``), a
+dataflow's structure and its code lists, and returns pandas (or polars)
+DataFrames.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, overload
+from urllib.parse import quote, urlencode, urlsplit
+
+import pandas as pd
+import requests
+from wrapkit import sdmx
+from wrapkit.cache import DiskCache, resolve_cache_dir
+from wrapkit.frames import as_polars as _to_polars
+from wrapkit.frames import empty_tidy, tidy_frame
+from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries, user_agent
+from wrapkit.incremental import read_existing, select_new, upsert
+from wrapkit.io import write_frame
+from wrapkit.log import package_logger
+
+from insee._version import __version__
+from insee.exceptions import (
+    BotChallengeError,
+    InseeError,
+    InseeHTTPError,
+    RequestTooLargeError,
+    SeriesNotFoundError,
+)
+from insee.sdmx_data import error_message, parse_structure_specific, period_bound
+
+if TYPE_CHECKING:
+    import datetime as dt
+    import xml.etree.ElementTree as ET
+    from collections.abc import Iterable
+    from typing import Self
+
+    import polars as pl
+    from wrapkit.cache import CacheDir
+
+DEFAULT_BASE_URL = "https://api.insee.fr/series/BDM"
+DEFAULT_TIMEOUT = 60.0
+# Cached answers (only when a cache is asked for) stay fresh for six hours.
+DEFAULT_CACHE_TTL = 6 * 3600.0
+
+#: INSEE's SDMX agency id; every BDM dataflow belongs to it.
+AGENCY = "FR1"
+
+#: The dataflow behind the idbank query.
+SERIES_FLOW = "SERIES_BDM"
+
+#: The most idbanks INSEE serves in one request; longer lists are split.
+MAX_IDBANKS = 400
+
+#: The languages of titles and names: English or French.
+LANGUAGES = ("en", "fr")
+
+#: The dimension columns of the tidy shape of :meth:`InseeClient.series`.
+SERIES_TIDY_DIMS = ("idbank", "title")
+
+#: Where INSEE states the limit: the BDM API's terms of use (CGU, section 4)
+#: on its API portal.
+TERMS_URL = (
+    "https://portail-api.insee.fr/catalog/api/eebab65a-9aef-4da5-bab6-5a9aefeda552"
+)
+
+# INSEE's terms of use (CGU, section 4, last changed 14 May 2020, read
+# 2026-12-11): "30 interrogations par minute, indépendamment du volume
+# réceptionné". The keyless gateway plan allows 100 a minute, but the terms
+# are the stricter rule and the one followed. Every client of the same host
+# shares this budget in the process.
+RATE_LIMIT = RateLimit(
+    per_minute=30,
+    source=f"INSEE BDM API terms of use, section 4 ({TERMS_URL}, read 2026-12-11)",
+)
+
+# Retries for transient failures (429, gateway errors, dropped connections).
+# A 500 is not retried: INSEE answers 500 to a data query on an unknown
+# dataflow, every time.
+RETRY_POLICY = RetryPolicy(statuses=frozenset({429, 502, 503, 504}))
+
+# Content negotiation (INSEE's user guide, June 2020). The data format is the
+# service's default too; it offers no SDMX-CSV.
+_DATA_ACCEPT = "application/vnd.sdmx.structurespecificdata+xml;version=2.1"
+
+# The package logger. As a library it only emits records; its NullHandler keeps
+# them silent until an application (or the CLI) attaches a handler. The
+# service is keyless, so there is nothing to redact.
+_log = package_logger("insee")
+
+# An idbank: nine digits.
+_IDBANK = re.compile(r"^\d{1,9}$")
+
+# A separator between idbanks in a string: "+", "," or blanks.
+_IDBANK_SEP = re.compile(r"[+,\s]+")
+
+# At most this many unknown idbanks are named in a log line.
+_LOGGED_IDBANKS = 20
+
+# The SDMX error code of "no results" (HTTP 404).
+_NO_RESULTS = "100"
+
+# HTTP statuses with a meaning of their own.
+_NOT_FOUND = 404
+_TOO_LARGE = 413
+_TOO_MANY = 429
+_SERVER_ERROR = 500
+
+# Words of a challenge page (a CAPTCHA or bot check) instead of data.
+_CHALLENGE = re.compile(
+    r"captcha|challenge|are you a robot|bot detection", re.IGNORECASE
+)
+
+# SDMX-ML structure namespaces, for what wrapkit.sdmx does not read: the
+# French names, the dataflows' annotations and a code list on its own.
+_STR = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure"
+_COM = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common"
+_XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+
+# "Nombre de séries : 197": the dataflow annotation with the series count.
+_SERIES_COUNT = re.compile(r"(\d[\d\s]*)\s*$")
+
+#: A key argument: a key string, a mapping of dimension to codes, or None.
+type KeySpec = str | Mapping[str, Any] | None
+
+
+class InseeClient:
+    """A thin, typed wrapper over INSEE's BDM SDMX web service.
+
+    Example:
+        >>> client = InseeClient()
+        >>> df = client.series("001763852", last_n=12)
+        >>> df[["idbank", "time_period", "obs_value"]].head(2)  # doctest: +SKIP
+
+    The client can be used as a context manager to close its HTTP session::
+
+        with InseeClient(lang="fr") as client:
+            flows = client.dataflows("chômage")
+    """
+
+    def __init__(  # ruff: ignore[too-many-parameters] - keyword-only configuration
+        self,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        lang: str = "en",
+        timeout: float = DEFAULT_TIMEOUT,
+        session: requests.Session | None = None,
+        requests_per_second: float | None = None,
+        cache_dir: CacheDir = None,
+        cache_ttl: float = DEFAULT_CACHE_TTL,
+    ) -> None:
+        """Configure the client.
+
+        Args:
+            base_url: Root URL of the web service.
+            lang: Language of series titles and dataflow names, ``"en"``
+                (default) or ``"fr"``.
+            timeout: Per-request timeout in seconds.
+            session: An existing :class:`requests.Session` to reuse. When
+                omitted, the client creates and owns one.
+            requests_per_second: Request rate. ``None`` (default) or ``0``
+                means :data:`RATE_LIMIT`, 30 requests a minute; a slower rate
+                is allowed. Every client of the same host shares one budget.
+            cache_dir: Directory of an on-disk answer cache. Off by default
+                (``None``): every call asks the service. Pass a folder, or
+                :data:`wrapkit.cache.DEFAULT_CACHE_DIR` for ``~/.cache/insee``.
+            cache_ttl: Seconds a cached answer stays fresh (six hours by
+                default).
+
+        Raises:
+            ValueError: If ``lang`` is not ``"en"`` or ``"fr"``.
+            RateLimitError: If ``requests_per_second`` is faster than
+                :data:`RATE_LIMIT` (``wrapkit.http.RateLimitError``).
+        """  # ruff: ignore[extraneous-docstring-exception] - RateLimitError propagates from wrapkit Throttle
+        language = str(lang).strip().lower()
+        if language not in LANGUAGES:
+            msg = f"lang must be one of {', '.join(LANGUAGES)}, got {lang!r}."
+            raise ValueError(msg)
+        self.lang = language
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self._session = session or requests.Session()
+        self._owns_session = session is None
+        # One throttle per host, shared by every client in the process, gates
+        # every network request (retries included, cache hits excluded).
+        self._throttle = Throttle(
+            requests_per_second,
+            _log,
+            limit=RATE_LIMIT,
+            key=urlsplit(self.base_url).netloc or self.base_url,
+        )
+        self._cache = DiskCache(
+            resolve_cache_dir(cache_dir, "insee"), cache_ttl, logger=_log
+        )
+        self._headers = {
+            "User-Agent": user_agent(
+                "insee-client", __version__, "https://github.com/hmorao95/insee-client"
+            )
+        }
+        # In-memory memos, per client: the dataflow list and the structures.
+        self._flows: pd.DataFrame | None = None
+        self._structures: dict[tuple[str, bool], sdmx.Structure] = {}
+
+    def __enter__(self) -> Self:
+        """Return ``self`` for use in a ``with`` block."""
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        """Close the session on context-manager exit."""
+        self.close()
+
+    def close(self) -> None:
+        """Close the underlying HTTP session if this client created it."""
+        if self._owns_session:
+            self._session.close()
+
+    # -- low-level ---------------------------------------------------------
+
+    def _get(
+        self,
+        path: str,
+        params: list[tuple[str, str]] | None = None,
+        *,
+        accept: str | None = None,
+        missing_ok: bool = False,
+    ) -> str | None:
+        """Perform a GET request (or read the cache) and return the body.
+
+        Args:
+            path: The path under the base URL (``data/SERIES_BDM/001763852``).
+            params: The query parameters, in order.
+            accept: The ``Accept`` header, if any.
+            missing_ok: Return ``None`` for INSEE's "no results" answer (HTTP
+                404, SDMX code 100) instead of raising.
+
+        Returns:
+            The body as text, or ``None`` for no results with ``missing_ok``.
+
+        Raises:
+            BotChallengeError: If the answer is a challenge page.
+            InseeError: If a success answer is not XML.
+        """  # ruff: ignore[extraneous-docstring-exception] - also raised by _raise_for_error
+        query = list(params or [])
+        hit, cached = self._cache.get(path, query)
+        if hit:
+            return str(cached)
+        url = f"{self.base_url}/{path}"
+        _log.debug("GET %s %s", path, urlencode(query))
+        headers = dict(self._headers)
+        if accept:
+            headers["Accept"] = accept
+        response = get_with_retries(
+            self._session,
+            url,
+            policy=RETRY_POLICY,
+            throttle=self._throttle,
+            logger=_log,
+            label=path,
+            params=query,
+            headers=headers,
+            timeout=self.timeout,
+        )
+        # INSEE declares UTF-8; pin it so accents never depend on guessing.
+        response.encoding = "utf-8"
+        text = response.text.lstrip("﻿")
+        _check_challenge(response, text)
+        if not response.ok:
+            found = error_message(text)
+            if (
+                missing_ok
+                and response.status_code == _NOT_FOUND
+                and found is not None
+                and found[0] == _NO_RESULTS
+            ):
+                _log.debug("No results for %s", path)
+                return None
+            _raise_for_error(response, found, text)
+        if not text.lstrip().startswith("<"):
+            msg = f"INSEE answered {response.url} with a body that is not XML: {text[:200]!r}"
+            raise InseeError(msg)
+        # Only successful answers are stored.
+        self._cache.put(path, query, text)
+        return text
+
+    # -- catalogue ---------------------------------------------------------
+
+    def dataflows(self, search: str | None = None) -> pd.DataFrame:
+        """List the BDM dataflows (thematic groups of series).
+
+        The list (about 230 dataflows) is fetched once per client.
+
+        Args:
+            search: Keep the dataflows whose id or name (English or French)
+                contains this text, ignoring case.
+
+        Returns:
+            Columns ``flow``, ``name`` (in the client's language),
+            ``name_en``, ``name_fr``, ``series`` (the number of series, from
+            INSEE's annotation; ``<NA>`` when absent), ``url`` (the page on
+            insee.fr), ``agency``, ``version`` and ``structure`` (the data
+            structure's id), sorted by flow.
+        """
+        if self._flows is None:
+            text = self._get(f"dataflow/{AGENCY}/all")
+            self._flows = _parse_dataflows(str(text), self.lang)
+            _log.info("Fetched %d dataflows", len(self._flows))
+        flows = self._flows
+        if search:
+            needle = search.strip().lower()
+            hay = flows["flow"] + " " + flows["name_en"] + " " + flows["name_fr"]
+            flows = flows[hay.str.lower().str.contains(needle, regex=False).to_numpy()]
+        return flows.reset_index(drop=True)
+
+    def structure(self, flow: str, *, codes: bool = False) -> sdmx.Structure:
+        """Fetch a dataflow's structure (once per client).
+
+        Without ``codes`` one small request brings the dataflow and its data
+        structure: the dimensions in key order and the attributes. With
+        ``codes`` the request also brings the concept names and the code lists
+        (the whole lists, so it can reach half a megabyte). INSEE leaves out
+        a few lists shared by every dataflow (``CL_PERIODICITE`` for
+        ``FREQ``, ``CL_ZONE_GEO`` for ``REF_AREA``, ``CL_UNITE`` for
+        ``UNIT_MEASURE``); :meth:`codes` fetches those on their own. Names
+        are English (wrapkit reads the English name of each item). INSEE
+        sends no content constraint, so ``availability`` is ``None``.
+
+        Args:
+            flow: The dataflow id (``CHOMAGE-TRIM-NATIONAL``), or
+                ``FR1,ID`` / ``FR1,ID,1.0``.
+            codes: Also fetch the concept names and code lists.
+
+        Returns:
+            The parsed structure (:class:`wrapkit.sdmx.Structure`).
+        """
+        ref = _flow_ref(flow)
+        memo = (ref.id, codes)
+        if memo in self._structures:
+            return self._structures[memo]
+        if not codes and (ref.id, True) in self._structures:
+            return self._structures[ref.id, True]
+        references = "all" if codes else "datastructure"
+        text = self._get(
+            f"dataflow/{AGENCY}/{quote(ref.id, safe='')}", [("references", references)]
+        )
+        parsed = sdmx.parse_structure_xml(
+            str(text), ref, source="INSEE", error=InseeError
+        )
+        self._structures[memo] = parsed
+        return parsed
+
+    def dimensions(self, flow: str) -> pd.DataFrame:
+        """List a dataflow's dimensions, in key order.
+
+        Args:
+            flow: The dataflow id.
+
+        Returns:
+            Columns ``position`` (1 for the first part of a key), ``dimension``
+            (the id), ``name`` (the concept's English name) and ``codelist``
+            (the code list's id).
+        """
+        structure = self.structure(flow, codes=True)
+        rows = [
+            {
+                "position": i,
+                "dimension": d.id,
+                "name": sdmx.concept_name(structure, d),
+                "codelist": d.codelist[1] if d.codelist else "",
+            }
+            for i, d in enumerate(structure.dimensions, start=1)
+        ]
+        return pd.DataFrame(rows, columns=["position", "dimension", "name", "codelist"])
+
+    def codes(self, flow: str, dimension: str) -> pd.DataFrame:
+        """List the codes a dimension of a dataflow can take.
+
+        The code lists are whole: a code may have no data in this dataflow.
+
+        Args:
+            flow: The dataflow id.
+            dimension: The dimension id, in any case (``ref_area``).
+
+        Returns:
+            Columns ``code`` and ``name`` (English).
+
+        Raises:
+            ValueError: If the dataflow has no such dimension.
+        """
+        structure = self.structure(flow, codes=True)
+        wanted = dimension.strip().upper()
+        found = [d for d in structure.dimensions if d.id.upper() == wanted]
+        if not found:
+            names = ", ".join(d.id for d in structure.dimensions)
+            msg = f"{structure.flow.id} has no dimension {dimension!r}; its dimensions are {names}."
+            raise ValueError(msg)
+        component = found[0]
+        if component.codelist is None:
+            return pd.DataFrame(columns=["code", "name"])
+        if component.codelist in structure.codelists:
+            items = structure.codelists[component.codelist]
+            return pd.DataFrame(
+                {"code": list(items), "name": list(items.values())},
+                columns=["code", "name"],
+            )
+        frame = self.codelist(component.codelist[1])
+        return frame[["code", "name"]]
+
+    def codelist(self, codelist: str) -> pd.DataFrame:
+        """Fetch one of INSEE's code lists (``codelist/FR1/{id}``).
+
+        Args:
+            codelist: The list's id, such as ``CL_PERIODICITE``.
+
+        Returns:
+            Columns ``code``, ``name`` (in the client's language),
+            ``name_en`` and ``name_fr``.
+        """
+        text = self._get(f"codelist/{AGENCY}/{quote(codelist.strip(), safe='')}")
+        return _parse_codelist(str(text), self.lang)
+
+    # -- data --------------------------------------------------------------
+
+    @overload
+    def series(
+        self,
+        idbanks: str | int | Iterable[str | int],
+        start: str | dt.date | None = ...,
+        end: str | dt.date | None = ...,
+        *,
+        first_n: int | None = ...,
+        last_n: int | None = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[False] = ...,
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def series(
+        self,
+        idbanks: str | int | Iterable[str | int],
+        start: str | dt.date | None = ...,
+        end: str | dt.date | None = ...,
+        *,
+        first_n: int | None = ...,
+        last_n: int | None = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[True],
+    ) -> pl.DataFrame: ...
+
+    def series(  # ruff: ignore[too-many-parameters] - the query options, keyword-only
+        self,
+        idbanks: str | int | Iterable[str | int],
+        start: str | dt.date | None = None,
+        end: str | dt.date | None = None,
+        *,
+        first_n: int | None = None,
+        last_n: int | None = None,
+        wide: bool = False,
+        tidy: bool = False,
+        as_polars: bool = False,
+    ) -> pd.DataFrame | pl.DataFrame:
+        """Fetch series by their idbanks (``data/SERIES_BDM/...``).
+
+        This is the usual way to read the BDM: find the idbanks on insee.fr,
+        then ask for them, from any dataflow at once. INSEE serves at most
+        400 idbanks a request; a longer list is split, one request per 400.
+
+        The default (long) frame has one row per series and observation:
+        ``key`` and ``idbank``, the raw ``time_period`` (``2024``,
+        ``2024-S1``, ``2024-Q1``, ``2024-B1``, ``2024-01``), ``date`` (the
+        period's first day), ``obs_value`` (float; NaN where INSEE has no
+        value), then the series attributes (``freq``, ``title_fr``,
+        ``title_en``, ``last_update``, ``unit_measure``, ``unit_mult``,
+        ``ref_area``, ``decimals``, ``base_per`` when sent) and the
+        observation attributes (``obs_status``, ``obs_qual``, ``obs_type``,
+        and ``obs_rev``, ``obs_conf``, ``date_jo`` when sent), as text.
+        Rows are sorted by idbank, then date.
+
+        ``tidy=True`` returns the shape shared with the other wrappers:
+        ``date``, ``idbank``, ``title`` (in the client's language),
+        ``value`` and ``unit`` (``UNIT_MEASURE``, with ``UNIT_MULT`` folded
+        in). ``wide=True`` gives ``date`` plus one column per idbank.
+
+        Unknown idbanks are left out by INSEE without an error; the client
+        logs a warning naming them, and raises when none is known.
+
+        Args:
+            idbanks: One idbank, several joined by ``+`` or ``,``, or a list.
+                An idbank is nine digits; a shorter number (from a
+                spreadsheet that dropped the leading zeros) is padded.
+            start: First period (``2020``, ``2020-Q2``, ``2020-06``, a date).
+            end: Last period, inclusive.
+            first_n: At most this many observations per series, the oldest.
+            last_n: At most this many observations per series, the latest.
+            wide: Return one column per idbank.
+            tidy: Return the tidy long shape.
+            as_polars: Return a polars DataFrame (needs the ``polars`` extra).
+
+        Returns:
+            The observations.
+
+        Raises:
+            ValueError: If an argument is invalid, or both ``wide`` and
+                ``tidy`` are asked for.
+            SeriesNotFoundError: If INSEE knows none of the idbanks.
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by the argument helpers
+        _check_shape(wide=wide, tidy=tidy)
+        wanted = _normalise_idbanks(idbanks)
+        params = _query(start, end, first_n, last_n)
+        frames: list[pd.DataFrame] = []
+        for i in range(0, len(wanted), MAX_IDBANKS):
+            chunk = wanted[i : i + MAX_IDBANKS]
+            text = self._get(
+                f"data/{SERIES_FLOW}/{'+'.join(chunk)}",
+                params,
+                accept=_DATA_ACCEPT,
+                missing_ok=True,
+            )
+            if text is not None:
+                part, _ = parse_structure_specific(text, ["IDBANK"])
+                if not part.empty:
+                    frames.append(part)
+        long = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        found = set(long["idbank"]) if not long.empty else set()
+        missing = [b for b in wanted if b not in found]
+        if missing and len(missing) == len(wanted) and not (start or end):
+            raise SeriesNotFoundError(missing)
+        if missing:
+            shown = ", ".join(missing[:_LOGGED_IDBANKS])
+            if len(missing) > _LOGGED_IDBANKS:
+                shown += ", ..."
+            _log.warning(
+                "INSEE sent no observations for %d idbank(s): %s", len(missing), shown
+            )
+        _log.info(
+            "Fetched %d observations for %d series",
+            len(long),
+            len(wanted) - len(missing),
+        )
+        if tidy:
+            out = self._series_tidy(long)
+        elif wide:
+            out = sdmx.to_wide(long)
+        else:
+            out = long
+        return _to_polars(out, "insee-client") if as_polars else out
+
+    def _series_tidy(self, long: pd.DataFrame) -> pd.DataFrame:
+        """Reshape an idbank long frame to the tidy shape.
+
+        Args:
+            long: The long frame of :meth:`series`.
+
+        Returns:
+            ``date``, ``idbank``, ``title``, ``value``, ``unit``.
+        """
+        if long.empty:
+            return empty_tidy(SERIES_TIDY_DIMS)
+        title = f"title_{self.lang}"
+        # Every INSEE series has both titles; a missing column stays blank.
+        titles = (
+            long[title]
+            if title in long.columns
+            else pd.Series(pd.NA, index=long.index, dtype="object")
+        )
+        titled = long.assign(title=titles)
+        return sdmx.to_tidy(titled, dims=SERIES_TIDY_DIMS)
+
+    @overload
+    def data(
+        self,
+        flow: str,
+        key: KeySpec = ...,
+        start: str | dt.date | None = ...,
+        end: str | dt.date | None = ...,
+        *,
+        first_n: int | None = ...,
+        last_n: int | None = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[False] = ...,
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def data(
+        self,
+        flow: str,
+        key: KeySpec = ...,
+        start: str | dt.date | None = ...,
+        end: str | dt.date | None = ...,
+        *,
+        first_n: int | None = ...,
+        last_n: int | None = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[True],
+    ) -> pl.DataFrame: ...
+
+    def data(  # ruff: ignore[too-many-parameters] - the query options, keyword-only
+        self,
+        flow: str,
+        key: KeySpec = None,
+        start: str | dt.date | None = None,
+        end: str | dt.date | None = None,
+        *,
+        first_n: int | None = None,
+        last_n: int | None = None,
+        wide: bool = False,
+        tidy: bool = False,
+        as_polars: bool = False,
+    ) -> pd.DataFrame | pl.DataFrame:
+        """Fetch the series of a dataflow that match a key (``data/{flow}/{key}``).
+
+        The dataflow's structure (one small request, the first time a client
+        sees the dataflow) gives the dimensions in key order. The long frame
+        has ``key`` (the dimension codes joined by dots), one column per
+        dimension, ``time_period``, ``date``, ``obs_value`` and the
+        attributes, ``idbank`` among them (see :meth:`series`). ``tidy=True``
+        gives ``date``, the dimensions, ``value`` and ``unit``; ``wide=True``
+        one column per key. A key that matches nothing gives an empty frame.
+
+        INSEE serves at most a few thousand series a request; a larger query
+        raises :class:`~insee.exceptions.RequestTooLargeError`: narrow the
+        key.
+
+        Args:
+            flow: The dataflow id (``CHOMAGE-TRIM-NATIONAL``); see
+                :meth:`dataflows`.
+            key: A key string (``T.CTTXC..FE.0.00-...``: one part per
+                dimension, empty for any, ``+`` between codes), a mapping of
+                dimension to codes (``{"freq": "T", "indicateur": "CTTXC",
+                "ref_area": "FE"}``; dimensions left out are wildcards), or
+                ``None`` for every series of the dataflow.
+            start: First period.
+            end: Last period, inclusive.
+            first_n: At most this many observations per series, the oldest.
+            last_n: At most this many observations per series, the latest.
+            wide: Return one column per key.
+            tidy: Return the tidy long shape.
+            as_polars: Return a polars DataFrame (needs the ``polars`` extra).
+
+        Returns:
+            The observations.
+
+        Raises:
+            ValueError: If an argument is invalid (a mapping naming an unknown
+                dimension, a key with the wrong number of parts), or both
+                ``wide`` and ``tidy`` are asked for.
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by the argument helpers
+        _check_shape(wide=wide, tidy=tidy)
+        ref = _flow_ref(flow)
+        structure = self.structure(ref.text())
+        dims = [d.id for d in structure.dimensions]
+        key_text = self._key(dims, key, ref.id)
+        params = _query(start, end, first_n, last_n)
+        text = self._get(
+            f"data/{quote(ref.id, safe='')}/{key_text}",
+            params,
+            accept=_DATA_ACCEPT,
+            missing_ok=True,
+        )
+        if text is None:
+            long, columns = pd.DataFrame(), [d.lower() for d in dims]
+        else:
+            long, columns = parse_structure_specific(text, dims)
+        _log.info("Fetched %d observations of %s (key %s)", len(long), ref.id, key_text)
+        if tidy:
+            out = sdmx.to_tidy(long, dims=columns)
+        elif wide:
+            out = sdmx.to_wide(long)
+        else:
+            out = long
+        return _to_polars(out, "insee-client") if as_polars else out
+
+    @staticmethod
+    def _key(dims: list[str], key: KeySpec, flow: str) -> str:
+        """Turn a key argument into the key of the request path.
+
+        Args:
+            dims: The dimension ids, in key order.
+            key: The key argument of :meth:`data`.
+            flow: The dataflow id, for the error message.
+
+        Returns:
+            The key text (``all`` for every series).
+
+        Raises:
+            ValueError: If the key is malformed or has the wrong number of
+                parts.
+        """
+        if isinstance(key, Mapping):
+            return sdmx.build_key(dims, key)
+        text = sdmx.key_text(
+            "" if key is None else str(key), example="T.CTTXC..FE.0.00-..."
+        )
+        if text != "all" and len(parts := text.split(".")) != len(dims):
+            msg = (
+                f"The key {text!r} has {len(parts)} part(s); {flow} has "
+                f"{len(dims)} dimensions: {'.'.join(dims)}."
+            )
+            raise ValueError(msg)
+        return text
+
+    # -- files -------------------------------------------------------------
+
+    @staticmethod
+    def write(frame: pd.DataFrame, path: str | Path) -> Path:
+        """Write a frame to CSV, Excel, Parquet or JSON, by extension.
+
+        Args:
+            frame: A frame from :meth:`series`, :meth:`data` or
+                :meth:`dataflows`.
+            path: The destination (``.csv``, ``.xlsx``, ``.parquet``,
+                ``.json``); its folder must exist.
+
+        Returns:
+            The path written.
+        """
+        written = write_frame(frame, path)
+        _log.info("Wrote %d rows to %s", len(frame), written)
+        return written
+
+    def update_csv(
+        self,
+        path: str | Path,
+        idbanks: str | int | Iterable[str | int] | None = None,
+    ) -> pd.DataFrame:
+        """Keep a tidy CSV of idbank series up to date.
+
+        The first run (file missing) writes the series in the tidy shape of
+        :meth:`series`. Later runs fetch the series again (one request per
+        400 idbanks), add new periods and overwrite values INSEE has revised;
+        series not yet in the file are added. The file is left untouched when
+        nothing changed.
+
+        Args:
+            path: The CSV to create or update.
+            idbanks: The series; required on the first run, otherwise read
+                from the file when ``None``.
+
+        Returns:
+            The rows added or revised (empty when the file was current).
+
+        Raises:
+            ValueError: If no idbanks are given and the file holds none.
+        """
+        csv_path = Path(path)
+        existed = csv_path.exists()
+        like = empty_tidy(SERIES_TIDY_DIMS)
+        stored = (
+            read_existing(csv_path, like, value_cols=["value"]) if existed else like
+        )
+        if idbanks is None:
+            if stored.empty:
+                msg = "Give the idbanks to fetch: the file holds none."
+                raise ValueError(msg)
+            idbanks = [str(b) for b in stored["idbank"].unique()]
+        fresh = self.series(idbanks, tidy=True)
+        keys = ["idbank", "date"]
+        changed = select_new(
+            fresh, stored, keys, ["value", "unit", "title"], date_cols=["date"]
+        )
+        if changed.empty and existed:
+            _log.info("%s is already up to date", csv_path)
+            return changed
+        combined = (
+            changed
+            if stored.empty
+            else upsert(stored, changed, keys, date_cols=["date"])
+        )
+        write_frame(tidy_frame(combined, SERIES_TIDY_DIMS), csv_path, "csv")
+        _log.info(
+            "Added or revised %d observations in %s (%d rows)",
+            len(changed),
+            csv_path,
+            len(combined),
+        )
+        return changed
+
+
+# --------------------------------------------------------------------------- #
+# Helpers
+# --------------------------------------------------------------------------- #
+
+
+def _check_challenge(response: requests.Response, text: str) -> None:
+    """Raise if the answer is a challenge page rather than data.
+
+    INSEE's gateway has not been seen to send one, but a bot check would be
+    an HTML page; the client stops there and never tries to pass it.
+
+    Args:
+        response: The answer.
+        text: Its body.
+
+    Raises:
+        BotChallengeError: If the answer is an HTML page with challenge words.
+    """
+    kind = response.headers.get("Content-Type", "").lower()
+    head = text[:2000]
+    is_html = "html" in kind or head.lstrip().lower().startswith(
+        ("<!doctype html", "<html")
+    )
+    if is_html and _CHALLENGE.search(head):
+        msg = (
+            f"INSEE answered {response.url} with a challenge page (HTTP "
+            f"{response.status_code}) instead of data. The client does not try "
+            "to pass it: wait, lower requests_per_second, or use a browser."
+        )
+        raise BotChallengeError(msg)
+
+
+def _raise_for_error(
+    response: requests.Response, found: tuple[str, str] | None, text: str
+) -> None:
+    """Turn a refused request into the package's exception.
+
+    Args:
+        response: The failed answer.
+        found: The SDMX error code and text, if the body is an error message.
+        text: The body.
+
+    Raises:
+        RequestTooLargeError: For HTTP 413.
+        InseeHTTPError: Otherwise.
+    """
+    code, detail = found if found is not None else ("", " ".join(text.split())[:200])
+    status = response.status_code
+    if status == _TOO_MANY:
+        detail = (
+            f"{detail} (INSEE allows 30 requests a minute; see {TERMS_URL})".strip()
+        )
+    elif status == _SERVER_ERROR and "/data/" in urlsplit(response.url).path:
+        detail = (
+            f"{detail} (INSEE answers 500 to a data query on an unknown "
+            "dataflow; check the id with dataflows())"
+        ).strip()
+    if status == _TOO_LARGE:
+        raise RequestTooLargeError(status, response.url, code, detail)
+    raise InseeHTTPError(status, response.url, code, detail)
+
+
+def _check_shape(*, wide: bool, tidy: bool) -> None:
+    """Refuse asking for both output shapes.
+
+    Args:
+        wide: The ``wide`` argument.
+        tidy: The ``tidy`` argument.
+
+    Raises:
+        ValueError: If both are set.
+    """
+    if wide and tidy:
+        msg = "Pick one of wide=True and tidy=True."
+        raise ValueError(msg)
+
+
+def _flow_ref(flow: str) -> sdmx.FlowRef:
+    """Parse a dataflow argument.
+
+    Args:
+        flow: ``ID``, ``FR1,ID`` or ``FR1,ID,VERSION``.
+
+    Returns:
+        The reference, with the agency ``FR1``.
+
+    Raises:
+        ValueError: If it is not a dataflow reference, or names another
+            agency.
+    """
+    ref = sdmx.parse_flow(flow, default_agency=AGENCY, example="CHOMAGE-TRIM-NATIONAL")
+    if ref.agency != AGENCY:
+        msg = f"INSEE's dataflows all belong to {AGENCY}, not {ref.agency!r}."
+        raise ValueError(msg)
+    return ref
+
+
+def _normalise_idbanks(idbanks: str | int | Iterable[str | int]) -> list[str]:
+    """Turn the ``idbanks`` argument into a list of distinct nine-digit idbanks.
+
+    Args:
+        idbanks: One idbank, a ``+``/``,``-separated string, or an iterable.
+
+    Returns:
+        The idbanks, padded to nine digits, without duplicates, in order.
+
+    Raises:
+        ValueError: If none is given or one is not a number of up to nine
+            digits.
+    """
+    if isinstance(idbanks, (str, int)):
+        items: list[str | int] = [idbanks]
+    else:
+        items = list(idbanks)
+    raw: list[str] = []
+    for item in items:
+        raw.extend(p for p in _IDBANK_SEP.split(str(item)) if p)
+    bad = [b for b in raw if not _IDBANK.match(b)]
+    if bad:
+        msg = f"An idbank is nine digits (such as 001763852); got {', '.join(bad)}."
+        raise ValueError(msg)
+    wanted = list(dict.fromkeys(b.zfill(9) for b in raw))
+    if not wanted:
+        msg = "Give at least one INSEE idbank."
+        raise ValueError(msg)
+    return wanted
+
+
+def _count(value: int | None, name: str) -> str | None:
+    """Check a ``first_n``/``last_n`` argument.
+
+    Args:
+        value: The count, or ``None``.
+        name: The argument name, for the error message.
+
+    Returns:
+        The count as text, or ``None``.
+
+    Raises:
+        ValueError: If it is not a positive whole number.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        msg = f"{name} must be a positive whole number, got {value!r}."
+        raise ValueError(msg)
+    return str(value)
+
+
+def _query(
+    start: str | dt.date | None,
+    end: str | dt.date | None,
+    first_n: int | None,
+    last_n: int | None,
+) -> list[tuple[str, str]]:
+    """Build the query parameters of a data request.
+
+    Args:
+        start: First period.
+        end: Last period.
+        first_n: Oldest observations per series.
+        last_n: Latest observations per series.
+
+    Returns:
+        The parameters, in a fixed order.
+    """
+    values = {
+        "startPeriod": period_bound(start, "start", end=False),
+        "endPeriod": period_bound(end, "end", end=True),
+        "firstNObservations": _count(first_n, "first_n"),
+        "lastNObservations": _count(last_n, "last_n"),
+    }
+    return [(k, v) for k, v in values.items() if v is not None]
+
+
+def _names(element: ET.Element) -> dict[str, str]:
+    """Return an item's names by language.
+
+    Args:
+        element: A dataflow or code.
+
+    Returns:
+        Language to name (``{"fr": ..., "en": ...}``).
+    """
+    return {
+        str(n.get(_XML_LANG, "")): " ".join((n.text or "").split())
+        for n in element.findall(f"{{{_COM}}}Name")
+    }
+
+
+def _parse_dataflows(text: str, lang: str) -> pd.DataFrame:
+    """Read the dataflow list, with INSEE's names and annotations.
+
+    Args:
+        text: The ``dataflow/FR1/all`` message.
+        lang: The language of ``name``.
+
+    Returns:
+        See :meth:`InseeClient.dataflows`.
+    """
+    base = sdmx.parse_dataflows_xml(text, source="INSEE", error=InseeError)
+    extra: dict[str, dict[str, Any]] = {}
+    root = sdmx.parse_xml(text, source="INSEE", error=InseeError)
+    for flow in root.iter(f"{{{_STR}}}Dataflow"):
+        names = _names(flow)
+        count: int | None = None
+        url = ""
+        for note in flow.iter(f"{{{_COM}}}Annotation"):
+            url = note.findtext(f"{{{_COM}}}AnnotationURL", default=url) or url
+            note_text = note.findtext(f"{{{_COM}}}AnnotationText", default="") or ""
+            if "série" in note_text.lower() and (m := _SERIES_COUNT.search(note_text)):
+                count = int(re.sub(r"\s", "", m[1]))
+        extra[flow.get("id", "")] = {
+            "name_en": names.get("en", ""),
+            "name_fr": names.get("fr", ""),
+            "series": count,
+            "url": url,
+        }
+    frame = base.assign(
+        name_en=[extra[f]["name_en"] for f in base["flow"]],
+        name_fr=[extra[f]["name_fr"] for f in base["flow"]],
+        series=pd.array([extra[f]["series"] for f in base["flow"]], dtype="Int64"),
+        url=[extra[f]["url"] for f in base["flow"]],
+    )
+    other = "fr" if lang == "en" else "en"
+    frame["name"] = frame[f"name_{lang}"].where(
+        frame[f"name_{lang}"].str.len() > 0, frame[f"name_{other}"]
+    )
+    columns = ["flow", "name", "name_en", "name_fr", "series", "url", "agency", "version", "structure"]  # fmt: skip
+    return frame[columns].sort_values("flow").reset_index(drop=True)
+
+
+def _parse_codelist(text: str, lang: str) -> pd.DataFrame:
+    """Read a code list message (``codelist/FR1/{id}``).
+
+    Args:
+        text: The structure message.
+        lang: The language of ``name``.
+
+    Returns:
+        Columns ``code``, ``name``, ``name_en`` and ``name_fr``.
+
+    Raises:
+        InseeError: If the message holds no code list.
+    """
+    root = sdmx.parse_xml(text, source="INSEE", error=InseeError)
+    lists = list(root.iter(f"{{{_STR}}}Codelist"))
+    if not lists:
+        msg = f"INSEE sent no code list: {text[:200]!r}"
+        raise InseeError(msg)
+    other = "fr" if lang == "en" else "en"
+    rows = []
+    for code in lists[0].findall(f"{{{_STR}}}Code"):
+        names = _names(code)
+        rows.append(
+            {
+                "code": code.get("id", ""),
+                "name": names.get(lang) or names.get(other, ""),
+                "name_en": names.get("en", ""),
+                "name_fr": names.get("fr", ""),
+            }
+        )
+    return pd.DataFrame(rows, columns=["code", "name", "name_en", "name_fr"])
