@@ -27,7 +27,6 @@ from wrapkit.incremental import read_existing, select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
 
-from insee._version import __version__
 from insee.exceptions import (
     BotChallengeError,
     InseeError,
@@ -180,6 +179,9 @@ class InseeClient:
             RateLimitError: If ``requests_per_second`` is faster than
                 :data:`RATE_LIMIT` (``wrapkit.http.RateLimitError``).
         """  # ruff: ignore[extraneous-docstring-exception] - RateLimitError propagates from wrapkit Throttle
+        # Imported here, not at the top: the package imports this module first.
+        from insee import __version__
+
         language = str(lang).strip().lower()
         if language not in LANGUAGES:
             msg = f"lang must be one of {', '.join(LANGUAGES)}, got {lang!r}."

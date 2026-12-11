@@ -20,7 +20,7 @@ Key reminders for this repo:
 - No response cache by default (`cache_dir=None`); keep it opt-in.
 - Keep every request behind the throttle: INSEE allows 30 requests a minute.
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`,
-  `src/insee/_version.py`, the README citation and `uv.lock` together.
+  `src/insee/__init__.py`, the README citation and `uv.lock` together.
 - Citation and data terms: keep `CITATION.cff`, the README citation and the
   README "Data and terms" section up to date; cite INSEE as the source
   ("Insee, BDM/{dataflow}, extraction date").

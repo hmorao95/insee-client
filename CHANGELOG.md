@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Code moved to the standard wrapper layout (`cli.py`, `client.py`,
+  `exceptions.py`, ...): the Fire CLI (`InseeCLI`, `main`, `cli`) moved from
+  `insee/__main__.py` to `insee/cli.py`, and `__version__` from the removed
+  `insee/_version.py` to `insee/__init__.py`; `python -m insee` still works.
+  The console script now targets `insee.cli:cli`. Public imports from `insee`
+  are unchanged.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
