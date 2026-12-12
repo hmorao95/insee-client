@@ -99,8 +99,17 @@ uv lock --check
 `[tool.coverage.report]`). `docs/usage.md` mirrors the README from "Usage" to
 "Errors": keep them in step.
 
-`uv run pytest -m live` runs one smoke test against INSEE (two requests plus
-one structure request, spaced by the throttle); CI does not.
+`uv run pytest` deselects the one `live` test. `uv run pytest -m live` runs
+that smoke test against INSEE (two requests plus one structure request, spaced
+by the throttle); CI does not.
+
+The pre-commit hooks run most of these checks too. Run them with
+`uvx pre-commit run --all-files`, or `uvx pre-commit install` once to run them
+on every commit. Every hook is pinned to a commit SHA; ruff and codespell match
+the versions in `uv.lock`. Besides ruff, codespell, mypy, ty and the file
+checks, they run validate-pyproject, uv-lock (the lockfile is current), zizmor
+and actionlint (workflow security and correctness) and check-github-workflows
+(the workflow schema).
 
 Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
 wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
@@ -122,7 +131,8 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
   rate limit of **100 a minute**; answers carry `X-Rate-Limit-Limit: 100`,
   `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset` (epoch ms). The client
   follows the stricter terms: `RATE_LIMIT = RateLimit(per_minute=30)`, throttle
-  key `api.insee.fr`, one request every 2 s.
+  key `api.insee.fr`, one request every 2 s. Keep every request behind the
+  throttle.
 - Terms of reuse (CGU section 2): free reuse, commercial too, without a
   licence, if the data are kept intact and cited as "Insee, BDM/{dataflow},
   date de l'extraction". INSEE's legal notice puts its data under the
@@ -207,8 +217,40 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
   whose docstring explains why that is safe.
 - **Cache**: off by default (`cache_dir=None`, the owner's rule). Keep it so.
   The in-memory memos (dataflow list, structures) are per client.
+- **Secrets**: the service needs none. If a credential is ever required, read
+  it from an environment variable; never commit, log or cache it.
 - **CLI**: idbanks, keys, periods and paths are parsed as text
   (`set_parse_fns`), so `001763852` keeps its zeros.
+
+## Writing for human readers
+
+Code comments, docstrings, the docs, changelog entries, commit messages and PR
+descriptions are read later by someone who was not in the session that wrote
+them. Write for that person.
+
+- Base what you write on the final code and on facts you have checked. Start
+  with the behaviour a user sees, or the problem being fixed, then explain the
+  implementation. Use the real names of functions, files and parameters.
+- Leave out discarded alternatives, intermediate edits, which tools or local
+  commands were run, branch or draft status and the history of the session,
+  unless the reader needs them.
+- A PR description says what changed and why. Don't list the checks CI already
+  runs; add what a reviewer cannot see in CI, such as a run against the live
+  API or a decision about the data terms.
+- Keep existing comments that are still useful; change them only when your
+  change makes them wrong.
+- Before finishing, reread each text you changed as someone without the
+  session's context.
+
+## Code review
+
+- Be thorough. Report bugs, regressions, missing or weak tests, unclear code,
+  needless complexity and departures from this guide.
+- Number the findings, order them from most to least severe, give the file and
+  line of each and mark each one blocking or non-blocking.
+- Review the change: don't report unrelated problems that were already there.
+  The rules in this guide that only concern an agent's workflow don't apply to
+  human authors.
 
 ## Tests
 
@@ -225,9 +267,10 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
 
 Keep `CITATION.cff` and the README citation in step with each release (the
 author e-mail is the GitHub no-reply address), and keep the README "Data and
-terms" section true: the MIT License covers the code only, INSEE's terms and
-credit line are stated, and no data is shipped in the package (the sdist and
-wheel leave `tests/` out).
+terms" section true: the MIT License covers the code only, INSEE's terms are
+stated and the data are credited as "Insee, BDM/{dataflow}, date de
+l'extraction", and no data is shipped in the package (the sdist and wheel
+leave `tests/` out).
 
 ## Git and releases
 
@@ -243,4 +286,5 @@ wheel leave `tests/` out).
   trigger): it checks that the tag, `pyproject.toml`, `CITATION.cff` and
   `__version__` agree, then `uv build` and `uv publish` through PyPI Trusted
   Publishing (environment `pypi`). Actions are pinned to commit SHAs;
-  Dependabot keeps them current.
+  Dependabot keeps them current, proposing a release once it is seven days old
+  (`cooldown` in `.github/dependabot.yml`).
