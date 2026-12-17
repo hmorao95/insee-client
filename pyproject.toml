@@ -24,7 +24,7 @@ dependencies = [
     "pyarrow>=15.0",
     # Shared plumbing of these wrappers (CLI, frames, writers, HTTP helpers and
     # the SDMX structure parsing and reshapes in wrapkit.sdmx).
-    "wrapkit>=0.6,<0.7",
+    "wrapkit>=0.7,<0.8",
 ]
 
 [project.urls]
