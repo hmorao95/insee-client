@@ -10,6 +10,7 @@ import pytest
 import requests
 import responses
 from wrapkit.http import RateLimitError
+from wrapkit.testing import FakeResponse, FakeSession
 
 from insee import (
     RATE_LIMIT,
@@ -64,6 +65,72 @@ def test_session_ownership():
     with InseeClient(session=session) as client:
         assert client._session is session
     assert not client._owns_session
+
+
+def test_repr():
+    """The repr names the language and the timeout."""
+    assert (
+        repr(InseeClient(lang="fr", timeout=5)) == "InseeClient(lang='fr', timeout=5)"
+    )
+
+
+def test_user_agent_replaces_a_session_one():
+    """Every request sends the client's User-Agent, even through a caller's session."""
+    session = FakeSession(FakeResponse(text=load("series_cpi_last3.xml")))
+    session.headers["User-Agent"] = "someone-else/1.0"
+    client = InseeClient(session=session, base_url=f"{BASE}/")
+    client.series(CPI)
+    ((method, url, kwargs),) = session.calls
+    assert (method, url) == ("GET", f"{BASE}/data/SERIES_BDM/{CPI}")
+    assert kwargs["headers"]["User-Agent"] == client.user_agent
+    assert "insee-client/" in client.user_agent
+    assert kwargs["timeout"] == pytest.approx(60.0)
+    assert client.base_url == BASE
+
+
+def test_throttle_is_shared_by_host_and_port():
+    """The throttle key is the base URL's host, with its port if any."""
+    assert InseeClient()._throttle_key() == "api.insee.fr"
+    assert (
+        InseeClient(base_url="http://localhost:8080/bdm")._throttle_key()
+        == "localhost:8080"
+    )
+
+
+@responses.activate
+def test_request_is_logged(client, caplog):
+    """The DEBUG request line names the path and the URL-encoded query."""
+    add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
+    with caplog.at_level(logging.DEBUG, logger="insee"):
+        client.series(CPI, start="2025-M01")
+    assert f"GET data/SERIES_BDM/{CPI} startPeriod=2025-01" in caplog.text
+
+
+@responses.activate
+def test_no_results_is_not_cached(tmp_path):
+    """INSEE's "no results" answer is asked again, even with a cache."""
+    add_structure()
+    add_route(f"data/{FLOW}/{KEY}", "error_no_results.xml", status=404)
+    with InseeClient(cache_dir=tmp_path / "cache") as client:
+        assert client.data(FLOW, KEY).empty
+        assert client.data(FLOW, KEY).empty
+    data_calls = [c for c in responses.calls if f"/data/{FLOW}/" in str(c.request.url)]
+    assert len(data_calls) == 2
+
+
+@responses.activate
+def test_no_results_is_an_error_for_metadata(client):
+    """INSEE's "no results" is an error where an answer is required."""
+    add_route(
+        f"dataflow/FR1/{FLOW}",
+        "error_no_results.xml",
+        status=404,
+        params={"references": "datastructure"},
+    )
+    with pytest.raises(InseeHTTPError) as info:
+        client.structure(FLOW)
+    assert info.value.status_code == 404
+    assert info.value.code == "100"
 
 
 def test_idbanks_are_normalised():

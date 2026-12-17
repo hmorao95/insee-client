@@ -13,16 +13,15 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload, override
 from urllib.parse import quote, urlencode, urlsplit
 
 import pandas as pd
-import requests
 from wrapkit import sdmx
-from wrapkit.cache import DiskCache, resolve_cache_dir
+from wrapkit.client import BaseClient
 from wrapkit.frames import as_polars as _to_polars
 from wrapkit.frames import empty_tidy, tidy_frame
-from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries, user_agent
+from wrapkit.http import RateLimit, RetryPolicy
 from wrapkit.incremental import read_existing, select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
@@ -40,9 +39,9 @@ if TYPE_CHECKING:
     import datetime as dt
     import xml.etree.ElementTree as ET
     from collections.abc import Iterable
-    from typing import Self
 
     import polars as pl
+    import requests
     from wrapkit.cache import CacheDir
 
 DEFAULT_BASE_URL = "https://api.insee.fr/series/BDM"
@@ -131,8 +130,11 @@ _SERIES_COUNT = re.compile(r"(\d[\d\s]*)\s*$")
 type KeySpec = str | Mapping[str, Any] | None
 
 
-class InseeClient:
+class InseeClient(BaseClient):
     """A thin, typed wrapper over INSEE's BDM SDMX web service.
+
+    The session, the User-Agent, the timeout, the throttle, the retries and
+    the opt-in cache come from :class:`wrapkit.client.BaseClient`.
 
     Example:
         >>> client = InseeClient()
@@ -144,6 +146,18 @@ class InseeClient:
         with InseeClient(lang="fr") as client:
             flows = client.dataflows("chômage")
     """
+
+    distribution = "insee-client"
+    project_url = "https://github.com/hmorao95/insee-client"
+    default_base_url = DEFAULT_BASE_URL
+    default_timeout = DEFAULT_TIMEOUT
+    rate_limit = RATE_LIMIT
+    retry_policy = RETRY_POLICY
+    logger = _log
+    error_class = InseeError
+    default_cache_ttl = DEFAULT_CACHE_TTL
+    # The client's User-Agent is sent even through a caller's session.
+    force_user_agent = True
 
     def __init__(  # ruff: ignore[too-many-parameters] - keyword-only configuration
         self,
@@ -179,52 +193,112 @@ class InseeClient:
             RateLimitError: If ``requests_per_second`` is faster than
                 :data:`RATE_LIMIT` (``wrapkit.http.RateLimitError``).
         """  # ruff: ignore[extraneous-docstring-exception] - RateLimitError propagates from wrapkit Throttle
-        # Imported here, not at the top: the package imports this module first.
-        from insee import __version__
-
         language = str(lang).strip().lower()
         if language not in LANGUAGES:
             msg = f"lang must be one of {', '.join(LANGUAGES)}, got {lang!r}."
             raise ValueError(msg)
         self.lang = language
-        self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
-        self._session = session or requests.Session()
-        self._owns_session = session is None
-        # One throttle per host, shared by every client in the process, gates
-        # every network request (retries included, cache hits excluded).
-        self._throttle = Throttle(
-            requests_per_second,
-            _log,
-            limit=RATE_LIMIT,
-            key=urlsplit(self.base_url).netloc or self.base_url,
+        # BaseClient owns the session (closed by close() and ``with`` when it
+        # created it), the User-Agent, the cache and the throttle: one per
+        # host, shared by every client in the process, gating every network
+        # request (retries included, cache hits excluded).
+        super().__init__(
+            # The base_url attribute is kept without a trailing slash.
+            base_url=base_url.rstrip("/"),
+            timeout=timeout,
+            session=session,
+            requests_per_second=requests_per_second,
+            cache_dir=cache_dir,
+            cache_ttl=cache_ttl,
         )
-        self._cache = DiskCache(
-            resolve_cache_dir(cache_dir, "insee"), cache_ttl, logger=_log
-        )
-        self._headers = {
-            "User-Agent": user_agent(
-                "insee-client", __version__, "https://github.com/hmorao95/insee-client"
-            )
-        }
         # In-memory memos, per client: the dataflow list and the structures.
         self._flows: pd.DataFrame | None = None
         self._structures: dict[tuple[str, bool], sdmx.Structure] = {}
 
-    def __enter__(self) -> Self:
-        """Return ``self`` for use in a ``with`` block."""
-        return self
+    @override
+    def _repr_fields(self) -> dict[str, object]:
+        """Show the language and the timeout in ``repr``.
 
-    def __exit__(self, *_exc: object) -> None:
-        """Close the session on context-manager exit."""
-        self.close()
+        Returns:
+            ``lang``, then BaseClient's fields (``timeout``).
+        """
+        return {"lang": self.lang, **super()._repr_fields()}
 
-    def close(self) -> None:
-        """Close the underlying HTTP session if this client created it."""
-        if self._owns_session:
-            self._session.close()
+    @override
+    def _throttle_key(self) -> str | None:
+        """Share the throttle by the base URL's host and port.
+
+        Returns:
+            The base URL's ``host[:port]``, or the base URL itself when it
+            has none.
+        """
+        return urlsplit(self.base_url).netloc or self.base_url
 
     # -- low-level ---------------------------------------------------------
+
+    @override
+    def _announce(
+        self,
+        method: str,
+        label: str,
+        pairs: list[tuple[str, Any]],
+        body: object = None,
+    ) -> None:
+        """Log a request at DEBUG with its URL-encoded query (the API is keyless).
+
+        Args:
+            method: The HTTP method.
+            label: The path under the base URL.
+            pairs: The query parameters.
+            body: The request body (none: every request is a GET).
+        """
+        del body
+        self.logger.debug("%s %s %s", method, label, urlencode(pairs))
+
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """Turn a challenge page, a refused request or a non-XML body into an error.
+
+        INSEE's "no results" answer (HTTP 404, SDMX code 100) passes: whether
+        it is an error depends on the call (see :meth:`_get`).
+
+        Args:
+            resp: The answer, decoded as UTF-8.
+            label: The path under the base URL.
+
+        Raises:
+            BotChallengeError: If the answer is a challenge page.
+            InseeError: If a success answer is not XML.
+        """  # ruff: ignore[extraneous-docstring-exception] - also raised by _raise_for_error
+        del label
+        text = resp.text.lstrip("\ufeff")
+        _check_challenge(resp, text)
+        if not resp.ok:
+            found = error_message(text)
+            if (
+                resp.status_code == _NOT_FOUND
+                and found is not None
+                and found[0] == _NO_RESULTS
+            ):
+                return
+            _raise_for_error(resp, found, text)
+        if not text.lstrip().startswith("<"):
+            msg = (
+                f"INSEE answered {resp.url} with a body that is not XML: {text[:200]!r}"
+            )
+            raise InseeError(msg)
+
+    @override
+    def _cacheable(self, resp: requests.Response) -> bool:
+        """Keep only successful answers: "no results" is asked again next time.
+
+        Args:
+            resp: An answer that passed :meth:`_check`.
+
+        Returns:
+            Whether the status is a success.
+        """
+        return resp.ok
 
     def _get(
         self,
@@ -249,47 +323,25 @@ class InseeClient:
         Raises:
             BotChallengeError: If the answer is a challenge page.
             InseeError: If a success answer is not XML.
-        """  # ruff: ignore[extraneous-docstring-exception] - also raised by _raise_for_error
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check and _raise_for_error
         query = list(params or [])
-        hit, cached = self._cache.get(path, query)
-        if hit:
-            return str(cached)
-        url = f"{self.base_url}/{path}"
-        _log.debug("GET %s %s", path, urlencode(query))
-        headers = dict(self._headers)
-        if accept:
-            headers["Accept"] = accept
-        response = get_with_retries(
-            self._session,
-            url,
-            policy=RETRY_POLICY,
-            throttle=self._throttle,
-            logger=_log,
-            label=path,
+        # INSEE declares UTF-8; BaseClient pins it (response_encoding) so
+        # accents never depend on guessing.
+        response = self._send(
+            "GET",
+            path,
             params=query,
-            headers=headers,
-            timeout=self.timeout,
+            headers={"Accept": accept} if accept else None,
+            label=path,
+            cache=True,
         )
-        # INSEE declares UTF-8; pin it so accents never depend on guessing.
-        response.encoding = "utf-8"
-        text = response.text.lstrip("﻿")
-        _check_challenge(response, text)
+        text = response.text.lstrip("\ufeff")
         if not response.ok:
-            found = error_message(text)
-            if (
-                missing_ok
-                and response.status_code == _NOT_FOUND
-                and found is not None
-                and found[0] == _NO_RESULTS
-            ):
+            # Only INSEE's "no results" gets past _check.
+            if missing_ok:
                 _log.debug("No results for %s", path)
                 return None
-            _raise_for_error(response, found, text)
-        if not text.lstrip().startswith("<"):
-            msg = f"INSEE answered {response.url} with a body that is not XML: {text[:200]!r}"
-            raise InseeError(msg)
-        # Only successful answers are stored.
-        self._cache.put(path, query, text)
+            _raise_for_error(response, error_message(text), text)
         return text
 
     # -- catalogue ---------------------------------------------------------
