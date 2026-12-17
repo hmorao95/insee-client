@@ -8,22 +8,22 @@ does: ``application/xml`` in UTF-8.
 
 from __future__ import annotations
 
-import logging
-import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 import responses
-import wrapkit.http
 from responses import matchers
+from wrapkit.testing import cli_logger_fixture
 
 from insee import InseeClient
 from insee.cli import _CLI_HANDLER_FLAG
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+# wrapkit's fixtures: a fresh throttle history, recorded sleeps, a fake home.
+pytest_plugins = ["wrapkit.testing"]
 
 # Root URL every mocked ``responses`` route is registered against.
 BASE = "https://api.insee.fr/series/BDM"
@@ -102,34 +102,20 @@ def client() -> Iterator[InseeClient]:
 
 
 @pytest.fixture(autouse=True)
-def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _home(isolated_home: Path) -> None:
     """Point the home directory at a temporary folder.
 
     ``DEFAULT_CACHE_DIR`` means ``~/.cache/insee``; a test that opts in to it
     must not touch the real home directory.
     """
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
+
+
+# Undo any CLI logging setup a test made, so tests stay independent.
+_reset_package_logger = cli_logger_fixture("insee", _CLI_HANDLER_FLAG)
 
 
 @pytest.fixture(autouse=True)
-def _reset_package_logger() -> Iterator[None]:
-    """Undo any CLI logging setup a test made, so tests stay independent."""
-    yield
-    log = logging.getLogger("insee")
-    for handler in list(log.handlers):
-        if getattr(handler, _CLI_HANDLER_FLAG, False):
-            log.removeHandler(handler)
-            handler.close()
-    log.setLevel(logging.NOTSET)
-
-
-@pytest.fixture(autouse=True)
-def sleeps(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> list[float]:
+def sleeps(wrapkit_fresh_throttles: None, wrapkit_sleeps: list[float]) -> list[float]:
     """Record wrapkit's throttle and retry sleeps instead of sleeping.
 
     The throttle's request history is shared per host across clients, so it
@@ -139,11 +125,4 @@ def sleeps(
     Returns:
         The seconds each sleep asked for, in order.
     """
-    recorded: list[float] = []
-    if request.node.get_closest_marker("live") is None:
-        fake_time = SimpleNamespace(
-            sleep=recorded.append, monotonic=time.monotonic, time=time.time
-        )
-        monkeypatch.setattr(wrapkit.http, "time", fake_time)
-        monkeypatch.setattr(wrapkit.http, "_SHARED", {})
-    return recorded
+    return wrapkit_sleeps

@@ -17,8 +17,8 @@ pivot, with file export, incremental CSV updates and a python-fire CLI.
 Layout:
 
 - `src/insee/`: the package.
-  - `client.py`: `InseeClient`, the whole HTTP and data layer (requests, error
-    mapping, idbank and key handling, the dataflow list and code list
+  - `client.py`: `InseeClient` (a subclass of wrapkit's `BaseClient`), the
+    whole HTTP and data layer (requests, error mapping, idbank and key handling, the dataflow list and code list
     readers, incremental updates).
   - `sdmx_data.py`: the `StructureSpecificData` parser and INSEE's period
     labels (bimonthly `2024-B1`): the pieces `wrapkit.sdmx` lacks.
@@ -28,9 +28,9 @@ Layout:
     point, which returns `None` so a successful command exits 0 and switches
     redirected output to UTF-8).
   - `__main__.py`: only calls `insee.cli.cli`, so `python -m insee` works.
-  - `__init__.py`: re-exports the public API and defines `__version__` (the
-    client imports it inside `InseeClient.__init__` for the User-Agent);
-    `py.typed` marks the package typed.
+  - `__init__.py`: re-exports the public API and defines `__version__`;
+    `py.typed` marks the package typed. The User-Agent reads the installed
+    distribution's version (wrapkit's `BaseClient`).
 - `tests/`: network-mocked pytest suite plus one `live` test (deselected by
   default); `tests/fixtures/` holds answers recorded on 2026-12-11, some
   trimmed, and one made-up file (see its `NOTICE.md`).
@@ -38,15 +38,26 @@ Layout:
 - `examples/`: runnable examples (they call the live service).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.7,<0.8`): the package logger and CLI logging, the CLI
-runner and `set_parse_fns`/`resolve_out`, the optional disk cache, retries,
-the throttle and the User-Agent, the tidy shape and polars conversion, the
+from PyPI (`wrapkit>=0.7,<0.8`): the client base class
+(`wrapkit.client.BaseClient`: the session, `close` and `with`, the
+User-Agent, the base URL, the timeout, the throttle, the retries and the
+optional disk cache), the package logger and CLI logging, the CLI runner and
+`set_parse_fns`/`resolve_out`, the tidy shape and polars conversion, the
 incremental helpers, every file write (`wrapkit.io.write_frame`), and from
 `wrapkit.sdmx`: XML parsing, dataflow references and keys (`parse_flow`,
 `build_key`, `key_text`), the dataflow list, the structure message
 (`parse_structure_xml`, `concept_name`), period bounds and the reshapes
 (`to_tidy`, `to_wide`). Fix shared bugs there, release it, then raise the
 bound here.
+
+`InseeClient` declares its settings as `BaseClient` class attributes
+(`RATE_LIMIT`, the retry policy without 500, `force_user_agent` so its
+User-Agent is sent even through a caller's session, the six-hour cache TTL)
+and overrides documented hooks: `_check` (the challenge check, the error
+mapping and the XML check, letting INSEE's "no results" 404 through to
+`_get`), `_cacheable` (successes only), `_announce` (the DEBUG line with the
+URL-encoded query), `_throttle_key` (the base URL's `host[:port]`) and
+`_repr_fields` (`repr` shows the language and the timeout).
 
 What stays here, and is a candidate for wrapkit:
 
@@ -210,9 +221,11 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
 - **Exceptions**: assign the message to a `msg` variable, then `raise` (ruff
   `EM`). Package errors derive from `InseeError`; a bad argument is a
   `ValueError`.
-- **HTTP**: every request goes through `InseeClient._get`: cache lookup (only
-  when opted in), wrapkit's `get_with_retries` with the shared `Throttle`,
-  UTF-8, the challenge check, error mapping, cache store (successes only).
+- **HTTP**: every request goes through `InseeClient._get`, which sends it
+  with `BaseClient._send`: cache lookup (only when opted in), the shared
+  `Throttle`, the retries, UTF-8, `_check` (the challenge check, error
+  mapping, the XML check), cache store (successes only, `_cacheable`). `_get`
+  turns "no results" into `None` (`missing_ok`) or an error.
 - **XML**: parsed with the standard library through `wrapkit.sdmx.parse_xml`,
   whose docstring explains why that is safe.
 - **Cache**: off by default (`cache_dir=None`, the owner's rule). Keep it so.
@@ -257,8 +270,12 @@ them. Write for that person.
 - Never hit the network in the default run. Register routes with
   `tests/conftest.py`'s `add_route` (a fixture name or a body) and
   `add_structure`; unregistered URLs fail the test.
-- The autouse fixtures record wrapkit's sleeps, reset the shared throttle,
-  point the home directory at a temporary folder and undo CLI logging.
+- `tests/conftest.py` loads `wrapkit.testing` (`pytest_plugins`). Its autouse
+  fixtures record wrapkit's sleeps (`sleeps`, from `wrapkit_sleeps`), reset
+  the shared throttle (`wrapkit_fresh_throttles`), point the home directory
+  at a temporary folder (`isolated_home`) and undo CLI logging
+  (`cli_logger_fixture`). `wrapkit.testing`'s `FakeSession` records what a
+  request sends.
 - CLI tests drive `insee.cli.main([...])` with an argv list.
 - New fixtures: keep them small, list them in `tests/fixtures/NOTICE.md`,
   saying whether they were trimmed or made up.

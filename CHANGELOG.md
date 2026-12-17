@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `InseeClient` is built on wrapkit's `BaseClient` (`wrapkit.client`), which
+  now provides the session handling (`close`, `with`), the User-Agent, the
+  timeout, the throttle, the retries and the opt-in cache; this needs
+  wrapkit 0.7 (`wrapkit>=0.7,<0.8`). The constructor, methods, return
+  values, exceptions and their messages, the request log line, the rate
+  limit and the CLI are unchanged. Small differences:
+  - `repr(client)` reads `InseeClient(lang='en', timeout=60.0)`, and the
+    client gains a `session` property and `user_agent` and `retries`
+    attributes;
+  - `base_url=""` now means the default URL;
+  - a connection error is re-raised as the same `requests` exception type,
+    without the original chained to it;
+  - the cache stores answers in wrapkit's format under new file names, so
+    entries written by earlier versions are not read (the answer is fetched
+    again); a cache hit is logged with the URL
+    (`Cache hit: https://api.insee.fr/series/BDM/...`) after the request's
+    `GET` line.
 - Require wrapkit 0.7 (`wrapkit>=0.7,<0.8`).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`
