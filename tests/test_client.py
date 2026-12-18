@@ -1,37 +1,43 @@
-"""Tests for :class:`insee.InseeClient` against recorded answers."""
+"""This module tests :class:`insee.InseeClient` against recorded answers."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
+import logging  # For the log levels caplog captures
 
-import pandas as pd
-import polars as pl
-import pytest
-import requests
-import responses
-from wrapkit.http import RateLimitError
-from wrapkit.testing import FakeResponse, FakeSession
+import pandas as pd  # For reading the written files
+import polars as pl  # For the polars DataFrame check
+import pytest  # For approx, parametrize and raises
+import requests  # For a caller's own session
+import responses  # For mocking the INSEE web service
+from wrapkit.http import RateLimitError  # For the rate-limit error
+from wrapkit.testing import (
+    FakeResponse,  # For wrapkit's canned response
+    FakeSession,  # For wrapkit's fake session
+)
 
 from insee import (
-    RATE_LIMIT,
-    BotChallengeError,
-    InseeClient,
-    InseeError,
-    InseeHTTPError,
-    RequestTooLargeError,
-    SeriesNotFoundError,
+    RATE_LIMIT,  # For the request limit
+    BotChallengeError,  # For the challenge-page error
+    InseeClient,  # For the client under test
+    InseeError,  # For the base error
+    InseeHTTPError,  # For the HTTP error
+    RequestTooLargeError,  # For the too-large error
+    SeriesNotFoundError,  # For the unknown-series error
 )
-from insee.client import MAX_IDBANKS, _normalise_idbanks
+from insee.client import (
+    MAX_IDBANKS,  # For the idbanks per request
+    _normalise_idbanks,  # For the idbank normaliser
+)
 from tests.conftest import (
-    BASE,
-    CPI,
-    FLOW,
-    KEY,
-    UNEMPLOYMENT,
-    UNKNOWN,
-    add_route,
-    add_structure,
-    load,
+    BASE,  # For the base URL
+    CPI,  # For the CPI idbank
+    FLOW,  # For the unemployment dataflow
+    KEY,  # For the dataflow key
+    UNEMPLOYMENT,  # For the unemployment idbank
+    UNKNOWN,  # For an unknown idbank
+    add_route,  # For registering mocked answers
+    add_structure,  # For registering the structure answer
+    load,  # For loading fixtures
 )
 
 # --------------------------------------------------------------------------- #
@@ -40,27 +46,27 @@ from tests.conftest import (
 
 
 def test_rate_limit_is_insee_terms():
-    """The throttle follows INSEE's 30 requests a minute."""
+    """This function checks that the throttle follows INSEE's 30 requests a minute."""
     assert RATE_LIMIT.per_minute == 30
     assert RATE_LIMIT.interval == pytest.approx(2.0)
     assert "portail-api.insee.fr" in RATE_LIMIT.source
 
 
 def test_lang_is_checked():
-    """Only English and French are known."""
+    """This function checks that only English and French are known."""
     assert InseeClient(lang=" FR ").lang == "fr"
     with pytest.raises(ValueError, match="lang must be one of en, fr"):
         InseeClient(lang="de")
 
 
 def test_faster_than_limit_is_refused():
-    """Asking for more than INSEE allows is an error."""
+    """This function checks that asking for more than INSEE allows is an error."""
     with pytest.raises(RateLimitError):
         InseeClient(requests_per_second=1)
 
 
 def test_session_ownership():
-    """A caller's session is left open; the client's own is closed."""
+    """This function checks that a caller's session is left open; the client's own is closed."""
     session = requests.Session()
     with InseeClient(session=session) as client:
         assert client._session is session
@@ -68,14 +74,14 @@ def test_session_ownership():
 
 
 def test_repr():
-    """The repr names the language and the timeout."""
+    """This function checks that the repr names the language and the timeout."""
     assert (
         repr(InseeClient(lang="fr", timeout=5)) == "InseeClient(lang='fr', timeout=5)"
     )
 
 
 def test_user_agent_replaces_a_session_one():
-    """Every request sends the client's User-Agent, even through a caller's session."""
+    """This function checks that every request sends the client's User-Agent, even through a caller's session."""
     session = FakeSession(FakeResponse(text=load("series_cpi_last3.xml")))
     session.headers["User-Agent"] = "someone-else/1.0"
     client = InseeClient(session=session, base_url=f"{BASE}/")
@@ -89,7 +95,7 @@ def test_user_agent_replaces_a_session_one():
 
 
 def test_throttle_is_shared_by_host_and_port():
-    """The throttle key is the base URL's host, with its port if any."""
+    """This function checks that the throttle key is the base URL's host, with its port if any."""
     assert InseeClient()._throttle_key() == "api.insee.fr"
     assert (
         InseeClient(base_url="http://localhost:8080/bdm")._throttle_key()
@@ -99,7 +105,7 @@ def test_throttle_is_shared_by_host_and_port():
 
 @responses.activate
 def test_request_is_logged(client, caplog):
-    """The DEBUG request line names the path and the URL-encoded query."""
+    """This function checks that the DEBUG request line names the path and the URL-encoded query."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     with caplog.at_level(logging.DEBUG, logger="insee"):
         client.series(CPI, start="2025-M01")
@@ -108,7 +114,7 @@ def test_request_is_logged(client, caplog):
 
 @responses.activate
 def test_no_results_is_not_cached(tmp_path):
-    """INSEE's "no results" answer is asked again, even with a cache."""
+    """This function checks that INSEE's "no results" answer is asked again, even with a cache."""
     add_structure()
     add_route(f"data/{FLOW}/{KEY}", "error_no_results.xml", status=404)
     with InseeClient(cache_dir=tmp_path / "cache") as client:
@@ -120,7 +126,7 @@ def test_no_results_is_not_cached(tmp_path):
 
 @responses.activate
 def test_no_results_is_an_error_for_metadata(client):
-    """INSEE's "no results" is an error where an answer is required."""
+    """This function checks that INSEE's "no results" is an error where an answer is required."""
     add_route(
         f"dataflow/FR1/{FLOW}",
         "error_no_results.xml",
@@ -134,7 +140,7 @@ def test_no_results_is_an_error_for_metadata(client):
 
 
 def test_idbanks_are_normalised():
-    """Idbanks may be joined by + or commas, given as ints, and are padded."""
+    """This function checks that idbanks may be joined by + or commas, given as ints, and are padded."""
     assert _normalise_idbanks(f"{CPI}+{UNEMPLOYMENT}, {CPI}") == [CPI, UNEMPLOYMENT]
     assert _normalise_idbanks([1763852, UNEMPLOYMENT]) == [CPI, UNEMPLOYMENT]
     with pytest.raises(ValueError, match="nine digits"):
@@ -150,7 +156,7 @@ def test_idbanks_are_normalised():
 
 @responses.activate
 def test_series_long(client):
-    """One idbank, with the query parameters INSEE takes."""
+    """This function checks that one idbank is fetched with the query parameters INSEE takes."""
     add_route(
         f"data/SERIES_BDM/{CPI}",
         "series_cpi_last3.xml",
@@ -168,7 +174,7 @@ def test_series_long(client):
 
 @responses.activate
 def test_series_tidy_uses_language(client):
-    """The tidy title follows the client's language; the unit is folded."""
+    """This function checks that the tidy title follows the client's language; the unit is folded."""
     add_route(f"data/SERIES_BDM/{CPI}+{UNEMPLOYMENT}", "series_two_and_unknown.xml")
     tidy = client.series([CPI, UNEMPLOYMENT], tidy=True)
     assert list(tidy.columns) == ["date", "idbank", "title", "value", "unit"]
@@ -182,7 +188,7 @@ def test_series_tidy_uses_language(client):
 
 @responses.activate
 def test_series_unit_multiplier(client):
-    """A unit multiplier is folded into the tidy unit."""
+    """This function checks that a unit multiplier is folded into the tidy unit."""
     add_route("data/SERIES_BDM/999000001", "series_made_up_frequencies.xml")
     tidy = client.series("999000001", tidy=True)
     assert tidy.loc[tidy["idbank"] == "999000001", "unit"].iloc[0] == "EUROS millions"
@@ -190,7 +196,7 @@ def test_series_unit_multiplier(client):
 
 @responses.activate
 def test_series_wide_and_polars(client):
-    """The wide shape pivots by idbank; as_polars converts."""
+    """This function checks that the wide shape pivots by idbank; as_polars converts."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     wide = client.series(CPI, wide=True)
     assert list(wide.columns) == ["date", CPI]
@@ -200,21 +206,21 @@ def test_series_wide_and_polars(client):
 
 
 def test_series_shape_conflict(client):
-    """Asking for both wide and tidy is an error."""
+    """This function checks that asking for both wide and tidy is an error."""
     with pytest.raises(ValueError, match="Pick one"):
         client.series(CPI, wide=True, tidy=True)
 
 
 @pytest.mark.parametrize("bad", [0, -1, True, 2.5])
 def test_series_counts_are_checked(client, bad):
-    """The counts first_n and last_n are positive whole numbers."""
+    """This function checks that the counts first_n and last_n are positive whole numbers."""
     with pytest.raises(ValueError, match="positive whole number"):
         client.series(CPI, last_n=bad)
 
 
 @responses.activate
 def test_series_unknown_idbank_is_logged(client, caplog):
-    """INSEE drops unknown idbanks silently; the client warns."""
+    """This function checks that INSEE drops unknown idbanks silently; the client warns."""
     add_route(
         f"data/SERIES_BDM/{CPI}+{UNKNOWN}+{UNEMPLOYMENT}", "series_two_and_unknown.xml"
     )
@@ -226,7 +232,7 @@ def test_series_unknown_idbank_is_logged(client, caplog):
 
 @responses.activate
 def test_series_all_unknown_raises(client):
-    """No known idbank at all is SeriesNotFoundError."""
+    """This function checks that no known idbank at all is SeriesNotFoundError."""
     add_route(f"data/SERIES_BDM/{UNKNOWN}", "error_no_results.xml", status=404)
     with pytest.raises(SeriesNotFoundError) as info:
         client.series(UNKNOWN)
@@ -235,7 +241,7 @@ def test_series_all_unknown_raises(client):
 
 @responses.activate
 def test_series_nothing_in_range_is_empty(client):
-    """With bounds, no data is an empty frame rather than an error."""
+    """This function checks that with bounds, no data is an empty frame rather than an error."""
     add_route(f"data/SERIES_BDM/{CPI}", "error_no_results.xml", status=404)
     assert client.series(CPI, start="2030").empty
     tidy = client.series(CPI, start="2030", tidy=True)
@@ -244,7 +250,7 @@ def test_series_nothing_in_range_is_empty(client):
 
 @responses.activate
 def test_series_long_lists_are_split(client):
-    """More than 400 idbanks take one request per 400."""
+    """This function checks that more than 400 idbanks take one request per 400."""
     many = [CPI, *(f"{n:09d}" for n in range(1, MAX_IDBANKS + 1))]
     first = "+".join(many[:MAX_IDBANKS])
     add_route(f"data/SERIES_BDM/{first}", "series_cpi_last3.xml")
@@ -261,7 +267,7 @@ def test_series_long_lists_are_split(client):
 
 @responses.activate
 def test_error_answer_keeps_code_and_text(client):
-    """A refused request names INSEE's code and text."""
+    """This function checks that a refused request names INSEE's code and text."""
     add_structure()
     add_route(f"data/{FLOW}/{KEY}", "error_key_parts.xml", status=400)
     with pytest.raises(InseeHTTPError) as info:
@@ -273,7 +279,7 @@ def test_error_answer_keeps_code_and_text(client):
 
 @responses.activate
 def test_unknown_flow_hint(client):
-    """INSEE's 500 on a data query gets a hint, and is not retried."""
+    """This function checks that INSEE's 500 on a data query gets a hint, and is not retried."""
     add_route(
         "dataflow/FR1/NOPE",
         load("structure_chomage.xml").replace(FLOW, "NOPE"),
@@ -287,7 +293,7 @@ def test_unknown_flow_hint(client):
 
 @responses.activate
 def test_too_large(client):
-    """HTTP 413 is RequestTooLargeError."""
+    """This function checks that HTTP 413 is RequestTooLargeError."""
     add_route(
         f"data/SERIES_BDM/{CPI}", "too big", status=413, content_type="text/plain"
     )
@@ -297,7 +303,7 @@ def test_too_large(client):
 
 @responses.activate
 def test_too_many_requests(client, sleeps):
-    """A 429 is retried, then reported with INSEE's limit."""
+    """This function checks that a 429 is retried, then reported with INSEE's limit."""
     add_route(
         f"data/SERIES_BDM/{CPI}", "slow down", status=429, content_type="text/plain"
     )
@@ -309,7 +315,7 @@ def test_too_many_requests(client, sleeps):
 
 @responses.activate
 def test_challenge_page(client):
-    """A challenge page is BotChallengeError, never passed."""
+    """This function checks that a challenge page is BotChallengeError, never passed."""
     page = "<!DOCTYPE html><html><body>Please complete the CAPTCHA</body></html>"
     add_route(f"data/SERIES_BDM/{CPI}", page, status=403, content_type="text/html")
     with pytest.raises(BotChallengeError, match="does not try"):
@@ -318,7 +324,7 @@ def test_challenge_page(client):
 
 @responses.activate
 def test_success_that_is_not_xml(client):
-    """A 200 answer that is not XML is an InseeError."""
+    """This function checks that a 200 answer that is not XML is an InseeError."""
     add_route(f"data/SERIES_BDM/{CPI}", "hello", content_type="text/plain")
     with pytest.raises(InseeError, match="not XML"):
         client.series(CPI)
@@ -331,7 +337,7 @@ def test_success_that_is_not_xml(client):
 
 @responses.activate
 def test_dataflows(client):
-    """The list has INSEE's names, series counts and pages; fetched once."""
+    """This function checks that the list has INSEE's names, series counts and pages; fetched once."""
     add_route("dataflow/FR1/all", "dataflows.xml")
     flows = client.dataflows()
     assert flows["flow"].tolist() == [
@@ -354,7 +360,7 @@ def test_dataflows(client):
 
 @responses.activate
 def test_dataflows_in_french():
-    """With lang="fr" the name is French."""
+    """This function checks that with lang="fr" the name is French."""
     add_route("dataflow/FR1/all", "dataflows.xml")
     with InseeClient(lang="fr") as client:
         flows = client.dataflows()
@@ -363,7 +369,7 @@ def test_dataflows_in_french():
 
 @responses.activate
 def test_structure_is_memoised(client):
-    """The light structure gives the dimensions; it is fetched once."""
+    """This function checks that the light structure gives the dimensions; it is fetched once."""
     add_structure()
     structure = client.structure(FLOW)
     assert [d.id for d in structure.dimensions][:3] == ["FREQ", "INDICATEUR", "NATURE"]
@@ -374,7 +380,7 @@ def test_structure_is_memoised(client):
 
 @responses.activate
 def test_full_structure_serves_light_requests(client):
-    """Once the full structure is known, no light one is fetched."""
+    """This function checks that once the full structure is known, no light one is fetched."""
     add_structure(codes=True)
     full = client.structure(FLOW, codes=True)
     assert client.structure(FLOW) is full
@@ -382,14 +388,14 @@ def test_full_structure_serves_light_requests(client):
 
 
 def test_flow_of_another_agency(client):
-    """INSEE's dataflows all belong to FR1."""
+    """This function checks that INSEE's dataflows all belong to FR1."""
     with pytest.raises(ValueError, match="belong to FR1"):
         client.structure("ECB,EXR")
 
 
 @responses.activate
 def test_dimensions(client):
-    """Dimensions in key order with their concept names and code lists."""
+    """This function checks that dimensions come in key order with their concept names and code lists."""
     add_structure(codes=True)
     dims = client.dimensions(FLOW)
     assert dims["dimension"].tolist()[:2] == ["FREQ", "INDICATEUR"]
@@ -401,7 +407,7 @@ def test_dimensions(client):
 
 @responses.activate
 def test_codes_from_structure_and_from_codelist(client):
-    """Codes come from the structure, or from codelist/ when INSEE leaves the list out."""
+    """This function checks that codes come from the structure, or from codelist/ when INSEE leaves the list out."""
     add_structure(codes=True)
     add_route("codelist/FR1/CL_PERIODICITE", "codelist_periodicite.xml")
     sexe = client.codes(FLOW, "sexe")
@@ -415,7 +421,7 @@ def test_codes_from_structure_and_from_codelist(client):
 
 @responses.activate
 def test_codelist_in_french():
-    """A code list has both names; name follows the language."""
+    """This function checks that a code list has both names; name follows the language."""
     add_route("codelist/FR1/CL_PERIODICITE", "codelist_periodicite.xml")
     with InseeClient(lang="fr") as client:
         frame = client.codelist("CL_PERIODICITE")
@@ -427,7 +433,7 @@ def test_codelist_in_french():
 
 @responses.activate
 def test_codelist_message_without_list(client):
-    """A structure message without a code list is an InseeError."""
+    """This function checks that a structure message without a code list is an InseeError."""
     add_route("codelist/FR1/CL_X", "dataflows.xml")
     with pytest.raises(InseeError, match="no code list"):
         client.codelist("CL_X")
@@ -440,7 +446,7 @@ def test_codelist_message_without_list(client):
 
 @responses.activate
 def test_data_by_key(client):
-    """A key string goes into the path; the long frame keys by dimensions."""
+    """This function checks that a key string goes into the path; the long frame keys by dimensions."""
     add_structure()
     add_route(
         f"data/{FLOW}/{KEY}", "data_chomage.xml", params={"lastNObservations": "2"}
@@ -454,7 +460,7 @@ def test_data_by_key(client):
 
 @responses.activate
 def test_data_by_mapping_tidy(client):
-    """A mapping builds the key in the structure's order; tidy keeps the dimensions."""
+    """This function checks that a mapping builds the key in the structure's order; tidy keeps the dimensions."""
     add_structure()
     add_route(f"data/{FLOW}/T.CTTXC..FE+FM.0.00-...", "data_chomage.xml")
     tidy = client.data(
@@ -475,7 +481,7 @@ def test_data_by_mapping_tidy(client):
 
 @responses.activate
 def test_data_wide_and_all(client):
-    """No key asks for every series; wide pivots by key."""
+    """This function checks that no key asks for every series; wide pivots by key."""
     add_structure()
     add_route(f"data/{FLOW}/all", "data_chomage.xml")
     wide = client.data(FLOW, wide=True)
@@ -484,7 +490,7 @@ def test_data_wide_and_all(client):
 
 @responses.activate
 def test_data_no_results_is_empty(client):
-    """A key that matches nothing gives an empty frame."""
+    """This function checks that a key that matches nothing gives an empty frame."""
     add_structure()
     add_route(f"data/{FLOW}/{KEY}", "error_no_results.xml", status=404)
     assert client.data(FLOW, KEY).empty
@@ -495,7 +501,7 @@ def test_data_no_results_is_empty(client):
 
 @responses.activate
 def test_data_key_checks(client):
-    """Wrong key lengths and unknown dimensions are refused before asking INSEE."""
+    """This function checks that wrong key lengths and unknown dimensions are refused before asking INSEE."""
     add_structure()
     with pytest.raises(ValueError, match="has 2 part"):
         client.data(FLOW, "T.CTTXC")
@@ -508,7 +514,7 @@ def test_data_key_checks(client):
 
 @responses.activate
 def test_data_polars(client):
-    """The as_polars option works for dataflow data too."""
+    """This function checks that the as_polars option works for dataflow data too."""
     add_structure()
     add_route(f"data/{FLOW}/{KEY}", "data_chomage.xml")
     assert isinstance(client.data(FLOW, KEY, as_polars=True), pl.DataFrame)
@@ -521,7 +527,7 @@ def test_data_polars(client):
 
 @responses.activate
 def test_write(client, tmp_path):
-    """Frames are written by extension."""
+    """This function checks that frames are written by extension."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     frame = client.series(CPI, tidy=True)
     written = InseeClient.write(frame, tmp_path / "cpi.parquet")
@@ -530,7 +536,7 @@ def test_write(client, tmp_path):
 
 @responses.activate
 def test_cache_is_opt_in(tmp_path):
-    """With a cache folder, a second call reads the disk."""
+    """This function checks that with a cache folder, a second call reads the disk."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     with InseeClient(cache_dir=tmp_path / "cache") as client:
         client.series(CPI)
@@ -541,7 +547,7 @@ def test_cache_is_opt_in(tmp_path):
 
 @responses.activate
 def test_update_csv(client, tmp_path):
-    """First run writes; a revision and a new period are picked up later."""
+    """This function checks that the first run writes; a revision and a new period are picked up later."""
     path = tmp_path / "cpi.csv"
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     first = client.update_csv(path, CPI)
@@ -573,6 +579,6 @@ def test_update_csv(client, tmp_path):
 
 
 def test_update_csv_needs_idbanks(client, tmp_path):
-    """A first run without idbanks is an error."""
+    """This function checks that a first run without idbanks is an error."""
     with pytest.raises(ValueError, match="Give the idbanks"):
         client.update_csv(tmp_path / "new.csv")

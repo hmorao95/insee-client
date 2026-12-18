@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   actionlint and check-github-workflows.
 - `.gitattributes` stores text files with LF endings; an `.editorconfig` and a
   pull request template were added.
+- Every import carries a comment on what the module uses it for, and every
+  docstring summary starts with "This module", "This class", "This method" or
+  "This function".
 
 ### Security
 

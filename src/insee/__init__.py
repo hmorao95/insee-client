@@ -1,16 +1,19 @@
-"""A typed Python wrapper for INSEE's BDM macro-economic time series."""
+"""This module provides a typed Python wrapper for INSEE's BDM macro-economic time series."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
 # Re-export the public surface so callers can do `from insee import InseeClient`
 # without reaching into the submodules.
-from insee.client import RATE_LIMIT, InseeClient
+from insee.client import (
+    RATE_LIMIT,  # For re-exporting the request limit
+    InseeClient,  # For re-exporting the client
+)
 from insee.exceptions import (
-    BotChallengeError,
-    InseeError,
-    InseeHTTPError,
-    RequestTooLargeError,
-    SeriesNotFoundError,
+    BotChallengeError,  # For re-exporting the challenge-page error
+    InseeError,  # For re-exporting the base error
+    InseeHTTPError,  # For re-exporting the HTTP error
+    RequestTooLargeError,  # For re-exporting the too-large error
+    SeriesNotFoundError,  # For re-exporting the unknown-series error
 )
 
 # Keep in sync with [project.version] in pyproject.toml and CITATION.cff.

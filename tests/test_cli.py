@@ -1,23 +1,34 @@
-"""Tests for the ``insee`` command line."""
+"""This module tests the ``insee`` command line."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import logging
-import sys
+import io  # For an in-memory byte stream
+import logging  # For the INFO level caplog captures
+import sys  # For swapping the standard streams
 
-import pandas as pd
-import pytest
-import responses
+import pandas as pd  # For reading the written CSV
+import pytest  # For raises
+import responses  # For mocking the INSEE web service
 
-import insee.cli as cli_module
-from insee.cli import _number, cli, main
-from tests.conftest import CPI, FLOW, KEY, UNEMPLOYMENT, add_route, add_structure
+import insee.cli as cli_module  # For the UTF-8 pipes helper
+from insee.cli import (
+    _number,  # For the number check
+    cli,  # For the console entry point
+    main,  # For running commands
+)
+from tests.conftest import (
+    CPI,  # For the CPI idbank
+    FLOW,  # For the dataflow
+    KEY,  # For the key
+    UNEMPLOYMENT,  # For the unemployment idbank
+    add_route,  # For mocked answers
+    add_structure,  # For the structure answer
+)
 
 
 @responses.activate
 def test_series_keeps_idbank_text(capsys):
-    """An idbank with leading zeros reaches INSEE unchanged."""
+    """This function checks that an idbank with leading zeros reaches INSEE unchanged."""
     add_route(
         f"data/SERIES_BDM/{CPI}+{UNEMPLOYMENT}",
         "series_two_and_unknown.xml",
@@ -32,7 +43,7 @@ def test_series_keeps_idbank_text(capsys):
 
 @responses.activate
 def test_series_tidy_to_file(tmp_path):
-    """--tidy and --out write a file."""
+    """This function checks that --tidy and --out write a file."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     out = tmp_path / "cpi.csv"
     result = main(["series", CPI, "--tidy", "--out", str(out)])
@@ -48,7 +59,7 @@ def test_series_tidy_to_file(tmp_path):
 
 @responses.activate
 def test_bare_out_goes_to_outputs(tmp_path, monkeypatch):
-    """A bare file name is written under outputs/."""
+    """This function checks that a bare file name is written under outputs/."""
     monkeypatch.chdir(tmp_path)
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     main(["series", CPI, "--wide", "--out", "cpi.json"])
@@ -57,7 +68,7 @@ def test_bare_out_goes_to_outputs(tmp_path, monkeypatch):
 
 @responses.activate
 def test_data_and_structure_commands():
-    """The data, dimensions, codes and codelist commands print CSV."""
+    """This function checks that the data, dimensions, codes and codelist commands print CSV."""
     add_structure()
     add_structure(codes=True)
     add_route(f"data/{FLOW}/{KEY}", "data_chomage.xml")
@@ -70,7 +81,7 @@ def test_data_and_structure_commands():
 
 @responses.activate
 def test_dataflows_command():
-    """The dataflows command searches the list."""
+    """This function checks that the dataflows command searches the list."""
     add_route("dataflow/FR1/all", "dataflows.xml")
     text = main(["--lang", "fr", "dataflows", "--search", "paiements"])
     assert text.splitlines()[1].startswith("BALANCE-PAIEMENTS,Balance des paiements")
@@ -78,7 +89,7 @@ def test_dataflows_command():
 
 @responses.activate
 def test_update_csv_command(tmp_path):
-    """The update-csv command reports the rows added."""
+    """This function checks that the update-csv command reports the rows added."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     path = tmp_path / "cpi.csv"
     assert (
@@ -89,7 +100,7 @@ def test_update_csv_command(tmp_path):
 
 @responses.activate
 def test_cache_flags(tmp_path):
-    """--cache-dir caches; --no-cache turns it off."""
+    """This function checks that --cache-dir caches; --no-cache turns it off."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     cache = str(tmp_path / "cache")
     main(["--cache-dir", cache, "series", CPI])
@@ -101,7 +112,7 @@ def test_cache_flags(tmp_path):
 
 @responses.activate
 def test_errors_exit_1(capsys):
-    """An expected error prints one line and exits 1."""
+    """This function checks that an expected error prints one line and exits 1."""
     add_route(f"data/SERIES_BDM/{CPI}", "error_no_results.xml", status=404)
     with pytest.raises(SystemExit) as info:
         main(["series", CPI])
@@ -110,7 +121,7 @@ def test_errors_exit_1(capsys):
 
 
 def test_bad_number_flag(capsys):
-    """A count that is not a whole number is refused."""
+    """This function checks that a count that is not a whole number is refused."""
     with pytest.raises(SystemExit):
         main(["series", CPI, "--last-n", "many"])
     assert "--last-n must be a whole number" in capsys.readouterr().err
@@ -119,7 +130,7 @@ def test_bad_number_flag(capsys):
 
 @responses.activate
 def test_log_level(caplog):
-    """--log-level info shows the fetch summary."""
+    """This function checks that --log-level info shows the fetch summary."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     with caplog.at_level(logging.INFO, logger="insee"):
         main(["--log-level", "info", "series", CPI])
@@ -128,14 +139,14 @@ def test_log_level(caplog):
 
 @responses.activate
 def test_cli_entry_returns_none(monkeypatch):
-    """The console-script entry returns None, so a success exits 0."""
+    """This function checks that the console-script entry returns None, so a success exits 0."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
     monkeypatch.setattr(sys, "argv", ["insee", "series", CPI])
     assert cli() is None
 
 
 def test_utf8_pipes(monkeypatch):
-    """Redirected output is switched to UTF-8."""
+    """This function checks that redirected output is switched to UTF-8."""
     stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "__stdout__", stream)
     monkeypatch.setattr(sys, "__stderr__", stream)

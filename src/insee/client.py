@@ -1,4 +1,5 @@
-"""HTTP client for INSEE's BDM time series (the SDMX 2.1 web service).
+"""
+This module provides the HTTP client for INSEE's BDM time series (the SDMX 2.1 web service).
 
 The public entry point is :class:`InseeClient`. It wraps the service under
 ``https://api.insee.fr/series/BDM``: series by idbank
@@ -8,41 +9,65 @@ dataflow's structure and its code lists, and returns pandas (or polars)
 DataFrames.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re
-from collections.abc import Mapping
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, overload, override
-from urllib.parse import quote, urlencode, urlsplit
+import re  # For the idbank, challenge and count patterns
+from collections.abc import Mapping  # For keys given as dimension mappings
+from pathlib import Path  # For the output and CSV paths
+from typing import (
+    TYPE_CHECKING,  # For type-only imports
+    Any,  # For untyped JSON-like values
+    Literal,  # For the shape options
+    overload,  # For the typed fetch overloads
+    override,  # For marking BaseClient hook overrides
+)
+from urllib.parse import (
+    quote,  # For encoding path parts
+    urlencode,  # For encoding the logged query
+    urlsplit,  # For the host in throttle keys and errors
+)
 
-import pandas as pd
-from wrapkit import sdmx
-from wrapkit.client import BaseClient
-from wrapkit.frames import as_polars as _to_polars
-from wrapkit.frames import empty_tidy, tidy_frame
-from wrapkit.http import RateLimit, RetryPolicy
-from wrapkit.incremental import read_existing, select_new, upsert
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+import pandas as pd  # For building and reshaping DataFrames
+from wrapkit import sdmx  # For wrapkit's SDMX structure and key helpers
+from wrapkit.client import BaseClient  # For the shared HTTP client base
+from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
+from wrapkit.frames import (
+    empty_tidy,  # For the empty tidy frame
+    tidy_frame,  # For the shared tidy shape
+)
+from wrapkit.http import (
+    RateLimit,  # For the request limit
+    RetryPolicy,  # For the retry rules
+)
+from wrapkit.incremental import (
+    read_existing,  # For reading a prior extract
+    select_new,  # For picking new rows
+    upsert,  # For merging them into a CSV
+)
+from wrapkit.io import write_frame  # For writing frames to files
+from wrapkit.log import package_logger  # For the package logger
 
 from insee.exceptions import (
-    BotChallengeError,
-    InseeError,
-    InseeHTTPError,
-    RequestTooLargeError,
-    SeriesNotFoundError,
+    BotChallengeError,  # For challenge pages instead of data
+    InseeError,  # For the client's error class
+    InseeHTTPError,  # For refused requests
+    RequestTooLargeError,  # For queries that match too many series
+    SeriesNotFoundError,  # For idbanks INSEE does not know
 )
-from insee.sdmx_data import error_message, parse_structure_specific, period_bound
+from insee.sdmx_data import (
+    error_message,  # For error messages
+    parse_structure_specific,  # For parsing data messages
+    period_bound,  # For period bounds
+)
 
 if TYPE_CHECKING:
-    import datetime as dt
-    import xml.etree.ElementTree as ET
-    from collections.abc import Iterable
+    import datetime as dt  # For the date type hints
+    import xml.etree.ElementTree as ET  # For the XML element type hint
+    from collections.abc import Iterable  # For the iterable idbanks type hint
 
-    import polars as pl
-    import requests
-    from wrapkit.cache import CacheDir
+    import polars as pl  # For the polars DataFrame type hint
+    import requests  # For the session and response type hints
+    from wrapkit.cache import CacheDir  # For the cache folder type hint
 
 DEFAULT_BASE_URL = "https://api.insee.fr/series/BDM"
 DEFAULT_TIMEOUT = 60.0
@@ -131,7 +156,8 @@ type KeySpec = str | Mapping[str, Any] | None
 
 
 class InseeClient(BaseClient):
-    """A thin, typed wrapper over INSEE's BDM SDMX web service.
+    """
+    This class is a thin, typed wrapper over INSEE's BDM SDMX web service.
 
     The session, the User-Agent, the timeout, the throttle, the retries and
     the opt-in cache come from :class:`wrapkit.client.BaseClient`.
@@ -170,7 +196,8 @@ class InseeClient(BaseClient):
         cache_dir: CacheDir = None,
         cache_ttl: float = DEFAULT_CACHE_TTL,
     ) -> None:
-        """Configure the client.
+        """
+        This method configures the client.
 
         Args:
             base_url: Root URL of the web service.
@@ -217,7 +244,8 @@ class InseeClient(BaseClient):
 
     @override
     def _repr_fields(self) -> dict[str, object]:
-        """Show the language and the timeout in ``repr``.
+        """
+        This method shows the language and the timeout in ``repr``.
 
         Returns:
             ``lang``, then BaseClient's fields (``timeout``).
@@ -226,7 +254,8 @@ class InseeClient(BaseClient):
 
     @override
     def _throttle_key(self) -> str | None:
-        """Share the throttle by the base URL's host and port.
+        """
+        This method shares the throttle by the base URL's host and port.
 
         Returns:
             The base URL's ``host[:port]``, or the base URL itself when it
@@ -244,7 +273,8 @@ class InseeClient(BaseClient):
         pairs: list[tuple[str, Any]],
         body: object = None,
     ) -> None:
-        """Log a request at DEBUG with its URL-encoded query (the API is keyless).
+        """
+        This method logs a request at DEBUG with its URL-encoded query (the API is keyless).
 
         Args:
             method: The HTTP method.
@@ -257,7 +287,8 @@ class InseeClient(BaseClient):
 
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
-        """Turn a challenge page, a refused request or a non-XML body into an error.
+        """
+        This method turns a challenge page, a refused request or a non-XML body into an error.
 
         INSEE's "no results" answer (HTTP 404, SDMX code 100) passes: whether
         it is an error depends on the call (see :meth:`_get`).
@@ -290,7 +321,8 @@ class InseeClient(BaseClient):
 
     @override
     def _cacheable(self, resp: requests.Response) -> bool:
-        """Keep only successful answers: "no results" is asked again next time.
+        """
+        This method keeps only successful answers: "no results" is asked again next time.
 
         Args:
             resp: An answer that passed :meth:`_check`.
@@ -308,7 +340,8 @@ class InseeClient(BaseClient):
         accept: str | None = None,
         missing_ok: bool = False,
     ) -> str | None:
-        """Perform a GET request (or read the cache) and return the body.
+        """
+        This method performs a GET request (or reads the cache) and returns the body.
 
         Args:
             path: The path under the base URL (``data/SERIES_BDM/001763852``).
@@ -347,7 +380,8 @@ class InseeClient(BaseClient):
     # -- catalogue ---------------------------------------------------------
 
     def dataflows(self, search: str | None = None) -> pd.DataFrame:
-        """List the BDM dataflows (thematic groups of series).
+        """
+        This method lists the BDM dataflows (thematic groups of series).
 
         The list (about 230 dataflows) is fetched once per client.
 
@@ -374,7 +408,8 @@ class InseeClient(BaseClient):
         return flows.reset_index(drop=True)
 
     def structure(self, flow: str, *, codes: bool = False) -> sdmx.Structure:
-        """Fetch a dataflow's structure (once per client).
+        """
+        This method fetches a dataflow's structure (once per client).
 
         Without ``codes`` one small request brings the dataflow and its data
         structure: the dimensions in key order and the attributes. With
@@ -411,7 +446,8 @@ class InseeClient(BaseClient):
         return parsed
 
     def dimensions(self, flow: str) -> pd.DataFrame:
-        """List a dataflow's dimensions, in key order.
+        """
+        This method lists a dataflow's dimensions, in key order.
 
         Args:
             flow: The dataflow id.
@@ -434,7 +470,8 @@ class InseeClient(BaseClient):
         return pd.DataFrame(rows, columns=["position", "dimension", "name", "codelist"])
 
     def codes(self, flow: str, dimension: str) -> pd.DataFrame:
-        """List the codes a dimension of a dataflow can take.
+        """
+        This method lists the codes a dimension of a dataflow can take.
 
         The code lists are whole: a code may have no data in this dataflow.
 
@@ -468,7 +505,8 @@ class InseeClient(BaseClient):
         return frame[["code", "name"]]
 
     def codelist(self, codelist: str) -> pd.DataFrame:
-        """Fetch one of INSEE's code lists (``codelist/FR1/{id}``).
+        """
+        This method fetches one of INSEE's code lists (``codelist/FR1/{id}``).
 
         Args:
             codelist: The list's id, such as ``CL_PERIODICITE``.
@@ -522,7 +560,8 @@ class InseeClient(BaseClient):
         tidy: bool = False,
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
-        """Fetch series by their idbanks (``data/SERIES_BDM/...``).
+        """
+        This method fetches series by their idbanks (``data/SERIES_BDM/...``).
 
         This is the usual way to read the BDM: find the idbanks on insee.fr,
         then ask for them, from any dataflow at once. INSEE serves at most
@@ -609,7 +648,8 @@ class InseeClient(BaseClient):
         return _to_polars(out, "insee-client") if as_polars else out
 
     def _series_tidy(self, long: pd.DataFrame) -> pd.DataFrame:
-        """Reshape an idbank long frame to the tidy shape.
+        """
+        This method reshapes an idbank long frame to the tidy shape.
 
         Args:
             long: The long frame of :meth:`series`.
@@ -672,7 +712,8 @@ class InseeClient(BaseClient):
         tidy: bool = False,
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
-        """Fetch the series of a dataflow that match a key (``data/{flow}/{key}``).
+        """
+        This method fetches the series of a dataflow that match a key (``data/{flow}/{key}``).
 
         The dataflow's structure (one small request, the first time a client
         sees the dataflow) gives the dimensions in key order. The long frame
@@ -737,7 +778,8 @@ class InseeClient(BaseClient):
 
     @staticmethod
     def _key(dims: list[str], key: KeySpec, flow: str) -> str:
-        """Turn a key argument into the key of the request path.
+        """
+        This method turns a key argument into the key of the request path.
 
         Args:
             dims: The dimension ids, in key order.
@@ -768,7 +810,8 @@ class InseeClient(BaseClient):
 
     @staticmethod
     def write(frame: pd.DataFrame, path: str | Path) -> Path:
-        """Write a frame to CSV, Excel, Parquet or JSON, by extension.
+        """
+        This method writes a frame to CSV, Excel, Parquet or JSON, by extension.
 
         Args:
             frame: A frame from :meth:`series`, :meth:`data` or
@@ -788,7 +831,8 @@ class InseeClient(BaseClient):
         path: str | Path,
         idbanks: str | int | Iterable[str | int] | None = None,
     ) -> pd.DataFrame:
-        """Keep a tidy CSV of idbank series up to date.
+        """
+        This method keeps a tidy CSV of idbank series up to date.
 
         The first run (file missing) writes the series in the tidy shape of
         :meth:`series`. Later runs fetch the series again (one request per
@@ -847,7 +891,8 @@ class InseeClient(BaseClient):
 
 
 def _check_challenge(response: requests.Response, text: str) -> None:
-    """Raise if the answer is a challenge page rather than data.
+    """
+    This function raises if the answer is a challenge page rather than data.
 
     INSEE's gateway has not been seen to send one, but a bot check would be
     an HTML page; the client stops there and never tries to pass it.
@@ -876,7 +921,8 @@ def _check_challenge(response: requests.Response, text: str) -> None:
 def _raise_for_error(
     response: requests.Response, found: tuple[str, str] | None, text: str
 ) -> None:
-    """Turn a refused request into the package's exception.
+    """
+    This function turns a refused request into the package's exception.
 
     Args:
         response: The failed answer.
@@ -904,7 +950,8 @@ def _raise_for_error(
 
 
 def _check_shape(*, wide: bool, tidy: bool) -> None:
-    """Refuse asking for both output shapes.
+    """
+    This function refuses asking for both output shapes.
 
     Args:
         wide: The ``wide`` argument.
@@ -919,7 +966,8 @@ def _check_shape(*, wide: bool, tidy: bool) -> None:
 
 
 def _flow_ref(flow: str) -> sdmx.FlowRef:
-    """Parse a dataflow argument.
+    """
+    This function parses a dataflow argument.
 
     Args:
         flow: ``ID``, ``FR1,ID`` or ``FR1,ID,VERSION``.
@@ -939,7 +987,8 @@ def _flow_ref(flow: str) -> sdmx.FlowRef:
 
 
 def _normalise_idbanks(idbanks: str | int | Iterable[str | int]) -> list[str]:
-    """Turn the ``idbanks`` argument into a list of distinct nine-digit idbanks.
+    """
+    This function turns the ``idbanks`` argument into a list of distinct nine-digit idbanks.
 
     Args:
         idbanks: One idbank, a ``+``/``,``-separated string, or an iterable.
@@ -970,7 +1019,8 @@ def _normalise_idbanks(idbanks: str | int | Iterable[str | int]) -> list[str]:
 
 
 def _count(value: int | None, name: str) -> str | None:
-    """Check a ``first_n``/``last_n`` argument.
+    """
+    This function checks a ``first_n``/``last_n`` argument.
 
     Args:
         value: The count, or ``None``.
@@ -996,7 +1046,8 @@ def _query(
     first_n: int | None,
     last_n: int | None,
 ) -> list[tuple[str, str]]:
-    """Build the query parameters of a data request.
+    """
+    This function builds the query parameters of a data request.
 
     Args:
         start: First period.
@@ -1017,7 +1068,8 @@ def _query(
 
 
 def _names(element: ET.Element) -> dict[str, str]:
-    """Return an item's names by language.
+    """
+    This function returns an item's names by language.
 
     Args:
         element: A dataflow or code.
@@ -1032,7 +1084,8 @@ def _names(element: ET.Element) -> dict[str, str]:
 
 
 def _parse_dataflows(text: str, lang: str) -> pd.DataFrame:
-    """Read the dataflow list, with INSEE's names and annotations.
+    """
+    This function reads the dataflow list, with INSEE's names and annotations.
 
     Args:
         text: The ``dataflow/FR1/all`` message.
@@ -1074,7 +1127,8 @@ def _parse_dataflows(text: str, lang: str) -> pd.DataFrame:
 
 
 def _parse_codelist(text: str, lang: str) -> pd.DataFrame:
-    """Read a code list message (``codelist/FR1/{id}``).
+    """
+    This function reads a code list message (``codelist/FR1/{id}``).
 
     Args:
         text: The structure message.

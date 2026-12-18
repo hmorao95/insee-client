@@ -1,15 +1,16 @@
-"""Exception types raised by the :mod:`insee` package."""
+"""This module defines the exception types raised by the :mod:`insee` package."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable  # For the missing idbanks type hint
 
 
 class InseeError(Exception):
-    """Base class for all errors raised by this package.
+    """
+    This class is the base class for all errors raised by this package.
 
     Also raised, as itself, when INSEE answers with something that is not the
     SDMX message expected.
@@ -17,7 +18,8 @@ class InseeError(Exception):
 
 
 class InseeHTTPError(InseeError):
-    """Raised when the INSEE web service refuses a request.
+    """
+    This class is the error raised when the INSEE web service refuses a request.
 
     INSEE answers an error with an SDMX ``mes:Error`` message: a code (``100``
     no results, ``140`` or ``150`` a bad query, ``500`` a server error, ``510``
@@ -27,7 +29,8 @@ class InseeHTTPError(InseeError):
     def __init__(
         self, status_code: int, url: str, code: str = "", message: str = ""
     ) -> None:
-        """Store the request context alongside the human-readable message.
+        """
+        This method stores the request context alongside the human-readable message.
 
         Args:
             status_code: HTTP status code returned by the service.
@@ -47,7 +50,8 @@ class InseeHTTPError(InseeError):
 
 
 class RequestTooLargeError(InseeHTTPError):
-    """Raised when a query matches more series than INSEE serves at once.
+    """
+    This class is the error raised when a query matches more series than INSEE serves at once.
 
     INSEE answers HTTP 413 (SDMX code 510). Narrow the key, or ask for fewer
     idbanks.
@@ -55,10 +59,11 @@ class RequestTooLargeError(InseeHTTPError):
 
 
 class SeriesNotFoundError(InseeError):
-    """Raised when none of the requested idbanks exist at INSEE."""
+    """This class is the error raised when none of the requested idbanks exist at INSEE."""
 
     def __init__(self, idbanks: Iterable[str]) -> None:
-        """Record the missing idbanks.
+        """
+        This method records the missing idbanks.
 
         Args:
             idbanks: The idbanks INSEE sent no series for.
@@ -68,7 +73,8 @@ class SeriesNotFoundError(InseeError):
 
 
 class BotChallengeError(InseeError):
-    """Raised when INSEE's gateway answers with a challenge page instead of data.
+    """
+    This class is the error raised when INSEE's gateway answers with a challenge page instead of data.
 
     The client never tries to get past such a page. Wait, slow down
     (``requests_per_second``) or fetch the data from a browser.

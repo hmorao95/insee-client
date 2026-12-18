@@ -1,12 +1,13 @@
-"""A runnable tour of insee-client (calls the live INSEE web service).
+"""
+This module is a runnable tour of insee-client (calls the live INSEE web service).
 
 Run with ``uv run python examples/quickstart.py``. It sends six requests,
 spaced two seconds apart (INSEE allows 30 a minute).
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from insee import InseeClient
+from insee import InseeClient  # For the client the tour drives
 
 CPI = "001763852"  # consumer price index, base 2015, excluding tobacco (stopped)
 UNEMPLOYMENT = "011818543"  # ILO unemployment rate, France, quarterly, SA

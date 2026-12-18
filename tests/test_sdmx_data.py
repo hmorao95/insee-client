@@ -1,21 +1,25 @@
-"""Tests for the StructureSpecificData parser and INSEE's period labels."""
+"""This module tests the StructureSpecificData parser and INSEE's period labels."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import datetime as dt
-import math
+import datetime as dt  # For date bounds
+import math  # For checking NaN values
 
-import pandas as pd
-import pytest
+import pandas as pd  # For expected timestamps and missing values
+import pytest  # For parametrize and raises
 
-from insee.exceptions import InseeError
+from insee.exceptions import InseeError  # For the error other messages raise
 from insee.sdmx_data import (
-    error_message,
-    parse_structure_specific,
-    period_bound,
-    period_start,
+    error_message,  # For the error message reader
+    parse_structure_specific,  # For the data message parser
+    period_bound,  # For the period bound helper
+    period_start,  # For the period start helper
 )
-from tests.conftest import CPI, UNEMPLOYMENT, load
+from tests.conftest import (
+    CPI,  # For the CPI idbank
+    UNEMPLOYMENT,  # For the unemployment idbank
+    load,  # For loading fixtures
+)
 
 
 @pytest.mark.parametrize(
@@ -32,18 +36,18 @@ from tests.conftest import CPI, UNEMPLOYMENT, load
     ],
 )
 def test_period_start(label, expected):
-    """Every INSEE frequency, bimonthly included, has a first day."""
+    """This function checks that every INSEE frequency, bimonthly included, has a first day."""
     assert period_start(label) == pd.Timestamp(expected)
 
 
 @pytest.mark.parametrize("label", ["2024-B7", "2024-B0", "nope", "2024-13"])
 def test_period_start_unknown(label):
-    """Anything else is not a period."""
+    """This function checks that anything else is not a period."""
     assert period_start(label) is None
 
 
 def test_period_bound():
-    """Bounds become INSEE's query values."""
+    """This function checks that bounds become INSEE's query values."""
     assert period_bound(None, "start", end=False) is None
     assert period_bound("2024-B2", "start", end=False) == "2024-03"
     assert period_bound("2024-B2", "end", end=True) == "2024-04"
@@ -54,13 +58,13 @@ def test_period_bound():
 
 
 def test_period_bound_rejects_text():
-    """A bound that is not a period is an error naming the argument."""
+    """This function checks that a bound that is not a period is an error naming the argument."""
     with pytest.raises(ValueError, match=r"start='soon' is not a period"):
         period_bound("soon", "start", end=False)
 
 
 def test_error_message():
-    """INSEE's error messages give their code and text."""
+    """This function checks that INSEE's error messages give their code and text."""
     assert error_message(load("error_no_results.xml")) == (
         "100",
         "Aucun résultat ne correspond à cette requête.",
@@ -79,12 +83,12 @@ def test_error_message():
     ],
 )
 def test_error_message_other_bodies(body):
-    """A body that is not an SDMX error message gives None."""
+    """This function checks that a body that is not an SDMX error message gives None."""
     assert error_message(body) is None
 
 
 def test_parse_idbank_series():
-    """The idbank answer becomes the typed long frame, oldest first."""
+    """This function checks that the idbank answer becomes the typed long frame, oldest first."""
     frame, dims = parse_structure_specific(load("series_cpi_last3.xml"), ["IDBANK"])
     assert dims == ["idbank"]
     assert list(frame.columns) == [
@@ -114,7 +118,7 @@ def test_parse_idbank_series():
 
 
 def test_parse_two_series_sorted_by_key():
-    """Several series come sorted by key; missing attributes are NaN."""
+    """This function checks that several series come sorted by key; missing attributes are NaN."""
     frame, _ = parse_structure_specific(load("series_two_and_unknown.xml"), ["IDBANK"])
     assert frame["idbank"].tolist() == [CPI, UNEMPLOYMENT]
     assert frame["time_period"].tolist() == ["2025-12", "2026-Q3"]
@@ -126,7 +130,7 @@ def test_parse_two_series_sorted_by_key():
 
 
 def test_parse_made_up_frequencies():
-    """Bimonthly and semi-annual labels, NaN values and rare attributes."""
+    """This function checks that bimonthly and semi-annual labels, NaN values and rare attributes parse."""
     frame, _ = parse_structure_specific(
         load("series_made_up_frequencies.xml"), ["IDBANK"]
     )
@@ -157,7 +161,7 @@ def test_parse_made_up_frequencies():
 
 
 def test_parse_flow_data_with_dimensions():
-    """A dataflow answer gets the key from the dimensions, in key order."""
+    """This function checks that a dataflow answer gets the key from the dimensions, in key order."""
     dims = ["FREQ", "INDICATEUR", "NATURE", "REF_AREA", "SEXE", "AGE", "UNIT_MEASURE", "CORRECTION", "SERIE_ARRETEE"]  # fmt: skip
     frame, columns = parse_structure_specific(load("data_chomage.xml"), dims)
     assert columns == [d.lower() for d in dims]
@@ -173,7 +177,7 @@ def test_parse_flow_data_with_dimensions():
 
 
 def test_parse_missing_dimension_is_blank():
-    """A dimension a series does not carry is an empty key part."""
+    """This function checks that a dimension a series does not carry is an empty key part."""
     frame, _ = parse_structure_specific(
         load("series_cpi_last3.xml"), ["IDBANK", "NOPE"]
     )
@@ -181,7 +185,7 @@ def test_parse_missing_dimension_is_blank():
 
 
 def test_parse_empty_dataset():
-    """A message without observations gives an empty frame."""
+    """This function checks that a message without observations gives an empty frame."""
     text = load("series_made_up_frequencies.xml")
     start = text.index("<Series")
     end = text.index("</message:DataSet>")
@@ -198,6 +202,6 @@ def test_parse_empty_dataset():
     ],
 )
 def test_parse_rejects_other_messages(body, match):
-    """Anything but a StructureSpecificData message is an InseeError."""
+    """This function checks that anything but a StructureSpecificData message is an InseeError."""
     with pytest.raises(InseeError, match=match):
         parse_structure_specific(body, ["IDBANK"])
