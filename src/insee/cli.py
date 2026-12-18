@@ -1,4 +1,5 @@
-"""Command-line interface for the :mod:`insee` package, powered by python-fire.
+"""
+This module provides the command-line interface for the :mod:`insee` package, powered by python-fire.
 
 `Fire <https://github.com/google/python-fire>`_ turns the :class:`InseeCLI`
 class into a CLI: each public method becomes a subcommand and its parameters
@@ -28,22 +29,29 @@ Examples:
         insee update-csv rates.csv 011818543,001763852
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import sys
-from typing import TYPE_CHECKING, Any
+import io  # For rewrapping stdout and stderr as UTF-8
+import sys  # For the standard output streams
+from typing import TYPE_CHECKING, Any  # For type-only imports and Fire's untyped values
 
-import requests
-from wrapkit.cli import resolve_out, run, set_parse_fns
-from wrapkit.log import configure_logging, package_logger
+import requests  # For network errors reported as one line
+from wrapkit.cli import (
+    resolve_out,  # For output paths
+    run,  # For running Fire
+    set_parse_fns,  # For Fire's parsers
+)
+from wrapkit.log import (
+    configure_logging,  # For attaching the CLI log handlers
+    package_logger,  # For the package logger
+)
 
-from insee.client import InseeClient
-from insee.exceptions import InseeError
+from insee.client import InseeClient  # For the client the CLI drives and its writer
+from insee.exceptions import InseeError  # For package errors reported as one line
 
 if TYPE_CHECKING:
-    import pandas as pd
-    from wrapkit.cache import CacheDir
+    import pandas as pd  # For the DataFrame type hint
+    from wrapkit.cache import CacheDir  # For the cache folder type hint
 
 # The package logger (the client logs to it); the CLI attaches its handlers here.
 _log = package_logger("insee")
@@ -74,7 +82,8 @@ _TEXT_PARAMS = (
 
 
 def _number(value: Any, flag: str) -> int | None:
-    """Validate an optional whole-number flag.
+    """
+    This function validates an optional whole-number flag.
 
     Args:
         value: What Fire parsed, or ``None``.
@@ -93,7 +102,7 @@ def _number(value: Any, flag: str) -> int | None:
 
 
 class InseeCLI:
-    """Read INSEE's BDM time series (France) from the command line."""
+    """This class reads INSEE's BDM time series (France) from the command line."""
 
     def __init__(
         self,
@@ -104,7 +113,8 @@ class InseeCLI:
         cache_dir: str | None = None,
         no_cache: bool = False,
     ) -> None:
-        """Capture options shared by every subcommand and set up logging.
+        """
+        This method captures options shared by every subcommand and sets up logging.
 
         Args:
             lang: Language of titles and names (``en`` or ``fr``).
@@ -127,7 +137,8 @@ class InseeCLI:
         self._no_cache = no_cache
 
     def _client(self) -> InseeClient:
-        """Build a client configured with the shared options.
+        """
+        This method builds a client configured with the shared options.
 
         Returns:
             A new :class:`InseeClient`.
@@ -143,7 +154,8 @@ class InseeCLI:
 
     @staticmethod
     def _emit(frame: pd.DataFrame, out: str | None) -> str:
-        """Return a frame as CSV text, or write it to ``out``.
+        """
+        This method returns a frame as CSV text, or writes it to ``out``.
 
         Args:
             frame: The result frame.
@@ -169,7 +181,8 @@ class InseeCLI:
         tidy: bool = False,
         out: str | None = None,
     ) -> str:
-        """Fetch series by idbank.
+        """
+        This method fetches series by idbank.
 
         Args:
             idbanks: One or more idbanks, joined by ``,`` or ``+``.
@@ -210,7 +223,8 @@ class InseeCLI:
         tidy: bool = False,
         out: str | None = None,
     ) -> str:
-        """Fetch the series of a dataflow that match a key.
+        """
+        This method fetches the series of a dataflow that match a key.
 
         Args:
             flow: The dataflow id (see ``dataflows``).
@@ -242,7 +256,8 @@ class InseeCLI:
         return self._emit(frame, out)
 
     def dataflows(self, search: str | None = None, out: str | None = None) -> str:
-        """List the BDM dataflows.
+        """
+        This method lists the BDM dataflows.
 
         Args:
             search: Keep the dataflows whose id or name contains this text.
@@ -256,7 +271,8 @@ class InseeCLI:
         return self._emit(frame, out)
 
     def dimensions(self, flow: str) -> str:
-        """List a dataflow's dimensions, in key order.
+        """
+        This method lists a dataflow's dimensions, in key order.
 
         Args:
             flow: The dataflow id.
@@ -269,7 +285,8 @@ class InseeCLI:
         return self._emit(frame, None)
 
     def codes(self, flow: str, dimension: str, out: str | None = None) -> str:
-        """List the codes of one dimension of a dataflow.
+        """
+        This method lists the codes of one dimension of a dataflow.
 
         Args:
             flow: The dataflow id.
@@ -284,7 +301,8 @@ class InseeCLI:
         return self._emit(frame, out)
 
     def codelist(self, codelist: str, out: str | None = None) -> str:
-        """Show one of INSEE's code lists.
+        """
+        This method shows one of INSEE's code lists.
 
         Args:
             codelist: The list's id (``CL_PERIODICITE``).
@@ -298,7 +316,8 @@ class InseeCLI:
         return self._emit(frame, out)
 
     def update_csv(self, path: str, idbanks: str | None = None) -> str:
-        """Create or update a tidy CSV of idbank series.
+        """
+        This method creates or updates a tidy CSV of idbank series.
 
         Args:
             path: The CSV file.
@@ -318,7 +337,8 @@ set_parse_fns(InseeCLI, dict.fromkeys(_TEXT_PARAMS, str))
 
 
 def main(argv: list[str] | None = None) -> Any:
-    """Entry point for the ``insee`` console script.
+    """
+    This function is the entry point for the ``insee`` console script.
 
     Args:
         argv: Optional argument list; defaults to ``sys.argv`` when ``None``.
@@ -343,7 +363,8 @@ def main(argv: list[str] | None = None) -> Any:
 
 
 def _utf8_pipes() -> None:
-    """Write UTF-8 to stdout and stderr when they are pipes or files.
+    """
+    This function writes UTF-8 to stdout and stderr when they are pipes or files.
 
     On Windows, Python writes to a pipe or a file in the ANSI code page
     (cp1252), so French titles piped to another program or redirected to a
@@ -358,7 +379,8 @@ def _utf8_pipes() -> None:
 
 
 def cli() -> None:
-    """Run the ``insee`` console script (and ``python -m insee``).
+    """
+    This function runs the ``insee`` console script (and ``python -m insee``).
 
     The console-script wrapper passes the entry point's return value to
     ``sys.exit``, which would print a command's output a second time, to

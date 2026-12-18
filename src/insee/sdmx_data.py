@@ -1,4 +1,5 @@
-"""SDMX-ML pieces INSEE needs that :mod:`wrapkit.sdmx` does not have yet.
+"""
+This module provides SDMX-ML pieces INSEE needs that :mod:`wrapkit.sdmx` does not have yet.
 
 INSEE's BDM service sends data only as SDMX-ML 2.1 (``StructureSpecificData``
 by default, ``GenericData`` on request); it offers no SDMX-CSV, which is what
@@ -13,20 +14,20 @@ It also reads INSEE's bimonthly periods (``2024-B1`` is January and February
 candidates for wrapkit.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import datetime as dt
-import re
-from typing import TYPE_CHECKING
+import datetime as dt  # For the date type hints
+import re  # For INSEE's period label patterns
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd
-from wrapkit import sdmx
+import pandas as pd  # For building, dating and typing the long frame
+from wrapkit import sdmx  # For wrapkit's SDMX columns and parsers
 
-from insee.exceptions import InseeError
+from insee.exceptions import InseeError  # For refusing other messages
 
 if TYPE_CHECKING:
-    import xml.etree.ElementTree as ET
-    from collections.abc import Sequence
+    import xml.etree.ElementTree as ET  # For the XML element type hints
+    from collections.abc import Sequence  # For the sequence type hints
 
 __all__ = [
     "OBS_ATTRIBUTES",
@@ -83,7 +84,8 @@ _COMMON = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common"
 # Periods
 # --------------------------------------------------------------------------- #
 def period_start(label: object) -> pd.Timestamp | None:
-    """Return the first day of an INSEE period label, or ``None``.
+    """
+    This function returns the first day of an INSEE period label, or ``None``.
 
     Bimonthly labels are read here; every other label goes to
     :func:`wrapkit.sdmx.period_start`.
@@ -102,7 +104,8 @@ def period_start(label: object) -> pd.Timestamp | None:
 
 
 def period_bound(value: str | dt.date | None, name: str, *, end: bool) -> str | None:
-    """Check a ``start``/``end`` argument and return INSEE's query value.
+    """
+    This function checks a ``start``/``end`` argument and returns INSEE's query value.
 
     INSEE takes years, half-years, quarters, months (``2024-06``) and dates.
     It refuses a bimonthly label as a bound, so one becomes its first month
@@ -138,7 +141,8 @@ def period_bound(value: str | dt.date | None, name: str, *, end: bool) -> str | 
 # Messages
 # --------------------------------------------------------------------------- #
 def _local(tag: str) -> str:
-    """Return an element tag without its namespace.
+    """
+    This function returns an element tag without its namespace.
 
     Args:
         tag: ``{namespace}Name`` or ``Name``.
@@ -150,7 +154,8 @@ def _local(tag: str) -> str:
 
 
 def error_message(text: str) -> tuple[str, str] | None:
-    """Read an SDMX ``mes:Error`` message.
+    """
+    This function reads an SDMX ``mes:Error`` message.
 
     Args:
         text: An answer body.
@@ -173,7 +178,8 @@ def error_message(text: str) -> tuple[str, str] | None:
 
 
 def _ordered(names: set[str], first: Sequence[str]) -> list[str]:
-    """Order attribute ids: the known ones as listed, then the rest sorted.
+    """
+    This function orders attribute ids: the known ones as listed, then the rest sorted.
 
     Args:
         names: The attribute ids found.
@@ -189,7 +195,8 @@ def _ordered(names: set[str], first: Sequence[str]) -> list[str]:
 def parse_structure_specific(
     text: str, dimensions: Sequence[str]
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Build the typed long frame from a ``StructureSpecificData`` message.
+    """
+    This function builds the typed long frame from a ``StructureSpecificData`` message.
 
     Each ``Series`` element carries its dimensions and series attributes as
     XML attributes; each ``Obs`` child its ``TIME_PERIOD``, ``OBS_VALUE`` and
@@ -240,7 +247,8 @@ def parse_structure_specific(
 
 
 def _observations(series: ET.Element) -> list[ET.Element]:
-    """Return a series element's observations.
+    """
+    This function returns a series element's observations.
 
     Args:
         series: A ``Series`` element.
@@ -252,7 +260,8 @@ def _observations(series: ET.Element) -> list[ET.Element]:
 
 
 def _rows(series: list[ET.Element], dims: Sequence[str]) -> list[dict[str, str]]:
-    """Flatten series elements into one row per observation.
+    """
+    This function flattens series elements into one row per observation.
 
     Args:
         series: The ``Series`` elements.
@@ -272,7 +281,8 @@ def _rows(series: list[ET.Element], dims: Sequence[str]) -> list[dict[str, str]]
 
 
 def _with_dates(frame: pd.DataFrame) -> pd.DataFrame:
-    """Add ``date`` after ``time_period``, type ``obs_value`` and sort.
+    """
+    This function adds ``date`` after ``time_period``, types ``obs_value`` and sorts.
 
     :func:`wrapkit.sdmx.with_dates` does the same with wrapkit's period
     reader, which gives no date for a bimonthly label.
