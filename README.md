@@ -149,7 +149,10 @@ logs a warning naming those it got nothing for, and raises
 `update_csv()` keeps a tidy CSV of idbank series current. The first run
 writes the series; later runs fetch them again (one request per 400 idbanks),
 add new periods and overwrite values INSEE has revised. If nothing changed,
-the file is not touched.
+the file is not touched. The update is wrapkit's `update_frame`: the file is
+sorted by idbank, title and date and has the same bytes on every run, and a
+stored file with other columns raises `wrapkit.incremental.SchemaChangeError`
+instead of being rewritten.
 
 ```python
 client = InseeClient()
