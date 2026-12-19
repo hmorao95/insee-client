@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Changed
 
 - Require wrapkit 0.9 (`wrapkit>=0.9,<0.10`).
@@ -90,5 +92,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network-free test suite on recorded answers, one opt-in live test, Sphinx
   docs, CI, docs and release-triggered publish workflows.
 
-[Unreleased]: https://github.com/hmorao95/insee-client/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/hmorao95/insee-client/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/insee-client/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/insee-client/compare/ac63c9b98998...v0.2.0
+[0.1.0]: https://github.com/hmorao95/insee-client/tree/ac63c9b98998
