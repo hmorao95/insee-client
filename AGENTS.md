@@ -38,7 +38,7 @@ Layout:
 - `examples/`: runnable examples (they call the live service).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.9,<0.10`): the client base class
+from PyPI (`wrapkit>=0.10,<0.11`): the client base class
 (`wrapkit.client.BaseClient`: the session, `close` and `with`, the
 User-Agent, the base URL, the timeout, the throttle, the retries and the
 optional disk cache), the package logger and CLI logging, the CLI runner and
