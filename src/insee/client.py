@@ -31,18 +31,14 @@ import pandas as pd  # For building and reshaping DataFrames
 from wrapkit import sdmx  # For wrapkit's SDMX structure and key helpers
 from wrapkit.client import BaseClient  # For the shared HTTP client base
 from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
-from wrapkit.frames import (
-    empty_tidy,  # For the empty tidy frame
-    tidy_frame,  # For the shared tidy shape
-)
+from wrapkit.frames import empty_tidy  # For the empty tidy frame
 from wrapkit.http import (
     RateLimit,  # For the request limit
     RetryPolicy,  # For the retry rules
 )
 from wrapkit.incremental import (
     read_existing,  # For reading a prior extract
-    select_new,  # For picking new rows
-    upsert,  # For merging them into a CSV
+    update_frame,  # For updating a CSV in place
 )
 from wrapkit.io import write_frame  # For writing frames to files
 from wrapkit.log import package_logger  # For the package logger
@@ -838,7 +834,10 @@ class InseeClient(BaseClient):
         :meth:`series`. Later runs fetch the series again (one request per
         400 idbanks), add new periods and overwrite values INSEE has revised;
         series not yet in the file are added. The file is left untouched when
-        nothing changed.
+        nothing changed. The update is wrapkit's ``update_frame``: the file is
+        sorted by idbank, title and date and has the same bytes on every run,
+        and a stored file with other columns raises
+        ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path: The CSV to create or update.
@@ -863,26 +862,24 @@ class InseeClient(BaseClient):
                 raise ValueError(msg)
             idbanks = [str(b) for b in stored["idbank"].unique()]
         fresh = self.series(idbanks, tidy=True)
-        keys = ["idbank", "date"]
-        changed = select_new(
-            fresh, stored, keys, ["value", "unit", "title"], date_cols=["date"]
+        result = update_frame(
+            csv_path,
+            fresh,
+            ["idbank", "date"],
+            [*SERIES_TIDY_DIMS, "date"],
+            value_cols=["value", "unit", "title"],
+            number_cols=["value"],
         )
-        if changed.empty and existed:
+        if not result.written:
             _log.info("%s is already up to date", csv_path)
-            return changed
-        combined = (
-            changed
-            if stored.empty
-            else upsert(stored, changed, keys, date_cols=["date"])
-        )
-        write_frame(tidy_frame(combined, SERIES_TIDY_DIMS), csv_path, "csv")
+            return result.changes
         _log.info(
             "Added or revised %d observations in %s (%d rows)",
-            len(changed),
+            len(result.changes),
             csv_path,
-            len(combined),
+            result.rows,
         )
-        return changed
+        return result.changes
 
 
 # --------------------------------------------------------------------------- #

@@ -10,6 +10,7 @@ import pytest  # For approx, parametrize and raises
 import requests  # For a caller's own session
 import responses  # For mocking the INSEE web service
 from wrapkit.http import RateLimitError  # For the rate-limit error
+from wrapkit.incremental import SchemaChangeError  # For the column-change error
 from wrapkit.testing import (
     FakeResponse,  # For wrapkit's canned response
     FakeSession,  # For wrapkit's fake session
@@ -576,6 +577,21 @@ def test_update_csv(client, tmp_path):
     stored = pd.read_csv(path, dtype={"idbank": str})
     assert len(stored) == 4
     assert stored["idbank"].unique().tolist() == [CPI]
+
+
+@responses.activate
+def test_update_csv_refuses_other_columns(client, tmp_path):
+    """This function checks that a stored file with other columns raises and is left as it is."""
+    path = tmp_path / "cpi.csv"
+    add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
+    client.update_csv(path, CPI)
+    stored = pd.read_csv(path, dtype=str)
+    stored["note"] = "x"
+    stored.to_csv(path, index=False)
+    before = path.read_bytes()
+    with pytest.raises(SchemaChangeError, match="note"):
+        client.update_csv(path)
+    assert path.read_bytes() == before
 
 
 def test_update_csv_needs_idbanks(client, tmp_path):
