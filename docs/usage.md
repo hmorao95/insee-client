@@ -63,10 +63,29 @@ The default, long frame has one row per series and observation:
 | series attributes | `idbank`, `freq`, `title_fr`, `title_en`, `last_update`, `unit_measure`, `unit_mult`, `ref_area`, `decimals`, and `base_per` when INSEE sends it (text) |
 | observation attributes | `obs_status`, `obs_qual`, `obs_type`, and `obs_rev`, `obs_conf`, `date_jo` when sent (text) |
 
-`OBS_STATUS` is `A` (final), `P` (provisional), `SD` (semi-final), `R`
-(revised), `E` (estimated) or `O` (missing); `OBS_QUAL` is `DEF` (final), `P`,
-`SD`, `E` or `F` (forecast). `DATE_JO` is the date of publication in the
-Journal officiel. Rows are sorted by key, then date.
+`OBS_STATUS` has ten values, here in INSEE's words
+(`client.codelist("CL_OBS_STATUS")` gives them in both languages):
+
+| Status | Meaning |
+|---|---|
+| `A` | Normal value |
+| `E` | Estimated value |
+| `F` | Forecast value |
+| `N` | Not significant value |
+| `O` | Missing value |
+| `P` | Provisional value |
+| `Q` | Missing value; suppressed (in French: covered by statistical secrecy) |
+| `R` | Revised value |
+| `SD` | Semi-final value |
+| `U` | Low reliability value (in French: "valeur atypique", an unusual value) |
+
+Look at the status before you use the values: most observations of the
+wholesale trade survey (`ENQ-CONJ-COM-GROS`) from March to December 2020, for
+example, are `U`. Only the long frame has it; the tidy and wide shapes and the
+files of `update_csv()` do not.
+
+`OBS_QUAL` is `DEF` (final), `P`, `SD`, `E` or `F` (forecast). `DATE_JO` is the
+date of publication in the Journal officiel. Rows are sorted by key, then date.
 
 `tidy=True` gives the shape shared with the author's other wrappers: `date`,
 the dimensions (`idbank` and `title` for `series`, the dataflow's dimensions

@@ -52,6 +52,11 @@ a file made with one of them and what to do with it.
   `lang="en"`, the default, nothing changes. *Stored files:* a list of codes
   or dimensions saved with `--lang fr` has English names in part; save it
   again if you use them.
+- The documentation listed six of INSEE's ten observation statuses and called
+  `A` "final" where INSEE says "normal value". Missing were `F` (forecast), `N`
+  (not significant), `Q` (missing; suppressed) and `U` (low reliability), which
+  most observations of the wholesale trade survey carry in the pandemic months
+  of 2020. The column `obs_status` itself was always complete.
 
 ### Changed
 

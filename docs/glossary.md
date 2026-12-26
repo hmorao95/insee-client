@@ -26,8 +26,11 @@ FREQ
   `2024-B1` and `2024-01`.
 
 OBS_STATUS
-  An observation's status: `A` final, `P` provisional, `SD` semi-final, `R`
-  revised, `E` estimated, `O` missing.
+  An observation's status: `A` normal, `E` estimated, `F` forecast, `N` not
+  significant, `O` missing, `P` provisional, `Q` missing because it is covered
+  by statistical secrecy, `R` revised, `SD` semi-final, `U` of low reliability.
+  INSEE's list is `CL_OBS_STATUS`; see
+  {py:meth}`~insee.InseeClient.codelist`.
 
 OBS_QUAL
   An observation's quality: `DEF` final, `P` provisional, `SD` semi-final, `E`
