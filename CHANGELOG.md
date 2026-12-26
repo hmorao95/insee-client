@@ -57,6 +57,11 @@ a file made with one of them and what to do with it.
   (not significant), `Q` (missing; suppressed) and `U` (low reliability), which
   most observations of the wholesale trade survey carry in the pandemic months
   of 2020. The column `obs_status` itself was always complete.
+- On Windows, a table printed by the command line and redirected to a file or a
+  pipe (`insee series 001763852 > cpi.csv`) had an empty line after every row.
+  Files written with `--out` and `update-csv` are not concerned. *Stored
+  files:* delete the empty lines or run the command again. pandas skips them,
+  so its results are right.
 
 ### Changed
 

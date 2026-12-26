@@ -165,7 +165,12 @@ class InseeCLI:
             The CSV text, or a status line naming the file written.
         """
         if out is None:
-            return str(frame.to_csv(index=False, date_format="%Y-%m-%d"))
+            # Python writes each "\n" as the system's line end, and Fire adds one
+            # after the text.
+            text = frame.to_csv(
+                index=False, date_format="%Y-%m-%d", lineterminator="\n"
+            )
+            return str(text).removesuffix("\n")
         path = InseeClient.write(frame, resolve_out(out))
         return f"Wrote {len(frame)} rows to {path}"
 

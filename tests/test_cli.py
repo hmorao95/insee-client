@@ -42,6 +42,17 @@ def test_series_keeps_idbank_text(capsys):
 
 
 @responses.activate
+def test_tables_have_no_blank_lines(capsys):
+    """This function checks that a printed table has plain line ends and none after its last row, which Fire adds."""
+    add_route("codelist/FR1/CL_PERIODICITE", "codelist_periodicite.xml")
+    out = main(["codelist", "CL_PERIODICITE"])
+    assert out.split("\n")[-1].startswith("T,Quarterly,")
+    assert "\r" not in out
+    assert len(out.splitlines()) == 6
+    assert capsys.readouterr().out == f"{out}\n"
+
+
+@responses.activate
 def test_series_tidy_to_file(tmp_path):
     """This function checks that --tidy and --out write a file."""
     add_route(f"data/SERIES_BDM/{CPI}", "series_cpi_last3.xml")
