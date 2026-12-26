@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+These faults are in every release so far. "Stored files" says how to recognise
+a file made with one of them and what to do with it.
+
+- `update_csv()` stored every observation a second time in a CSV that another
+  program had saved without the leading zeros of its idbanks (`1763852` for
+  `001763852`): pandas without `dtype=str` and spreadsheets do that. From then
+  on only the nine-digit copy was updated. Such a file now raises a
+  `ValueError` before any request and stays as it is; the same holds for
+  idbanks saved as `1763852.0` or `1.2E+07` and for dates that are not written
+  year first. *Stored files:* a file is affected if it holds idbanks shorter
+  than nine digits, or if an idbank and a date occur twice. The rows under the
+  short number have old values. The README, under "A CSV saved by another
+  program", has the lines that remove them and put the zeros back.
+- `update_csv()` on a file without an `idbank` column, such as a wide export,
+  stopped with `KeyError: 'idbank'`, and the command line printed a traceback.
+  It raises `wrapkit.incremental.SchemaChangeError`, with or without idbanks
+  and before any request, and the command prints one line. *Stored files:* none
+  was changed by this fault.
+
 ### Changed
 
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of

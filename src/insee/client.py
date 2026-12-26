@@ -37,6 +37,7 @@ from wrapkit.http import (
     RetryPolicy,  # For the retry rules
 )
 from wrapkit.incremental import (
+    SchemaChangeError,  # For stored files of another shape
     read_existing,  # For reading a prior extract
     update_frame,  # For updating a CSV in place
 )
@@ -59,7 +60,7 @@ from insee.sdmx_data import (
 if TYPE_CHECKING:
     import datetime as dt  # For the date type hints
     import xml.etree.ElementTree as ET  # For the XML element type hint
-    from collections.abc import Iterable  # For the iterable idbanks type hint
+    from collections.abc import Iterable, Sequence  # For the lists of idbanks
 
     import polars as pl  # For the polars DataFrame type hint
     import requests  # For the session and response type hints
@@ -121,8 +122,11 @@ _IDBANK = re.compile(r"^\d{1,9}$")
 # A separator between idbanks in a string: "+", "," or blanks.
 _IDBANK_SEP = re.compile(r"[+,\s]+")
 
-# At most this many unknown idbanks are named in a log line.
-_LOGGED_IDBANKS = 20
+# A stored idbank that another program took for a number: 1763852, 1763852.0.
+_NUMBER = re.compile(r"^(\d{1,9})(?:\.0*)?$")
+
+# At most this many idbanks (or columns) are named in a message.
+_SHOWN = 20
 
 # The SDMX error code of "no results" (HTTP 404).
 _NO_RESULTS = "100"
@@ -624,11 +628,10 @@ class InseeClient(BaseClient):
         if missing and len(missing) == len(wanted) and not (start or end):
             raise SeriesNotFoundError(missing)
         if missing:
-            shown = ", ".join(missing[:_LOGGED_IDBANKS])
-            if len(missing) > _LOGGED_IDBANKS:
-                shown += ", ..."
             _log.warning(
-                "INSEE sent no observations for %d idbank(s): %s", len(missing), shown
+                "INSEE sent no observations for %d idbank(s): %s",
+                len(missing),
+                _shown(missing),
             )
         _log.info(
             "Fetched %d observations for %d series",
@@ -835,9 +838,14 @@ class InseeClient(BaseClient):
         400 idbanks), add new periods and overwrite values INSEE has revised;
         series not yet in the file are added. The file is left untouched when
         nothing changed. The update is wrapkit's ``update_frame``: the file is
-        sorted by idbank, title and date and has the same bytes on every run,
-        and a stored file with other columns raises
-        ``wrapkit.incremental.SchemaChangeError``.
+        sorted by idbank, title and date and has the same bytes on every run.
+
+        A stored file that cannot be updated is refused before any request
+        and left as it is: one with other columns raises
+        ``wrapkit.incremental.SchemaChangeError`` (a ``ValueError``), and one
+        whose idbanks lost their leading zeros, because a spreadsheet or
+        pandas read them as numbers and saved them, a ``ValueError`` that
+        says how to put them back.
 
         Args:
             path: The CSV to create or update.
@@ -848,14 +856,17 @@ class InseeClient(BaseClient):
             The rows added or revised (empty when the file was current).
 
         Raises:
-            ValueError: If no idbanks are given and the file holds none.
-        """
+            ValueError: If no idbanks are given and the file holds none, or if
+                its idbanks or dates were rewritten by another program.
+            SchemaChangeError: If the file has other columns than the tidy
+                shape.
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check_stored
         csv_path = Path(path)
-        existed = csv_path.exists()
-        like = empty_tidy(SERIES_TIDY_DIMS)
-        stored = (
-            read_existing(csv_path, like, value_cols=["value"]) if existed else like
+        # A missing file reads as an empty one with the tidy columns.
+        stored = read_existing(
+            csv_path, empty_tidy(SERIES_TIDY_DIMS), value_cols=["value"]
         )
+        _check_stored(stored, csv_path)
         if idbanks is None:
             if stored.empty:
                 msg = "Give the idbanks to fetch: the file holds none."
@@ -1013,6 +1024,88 @@ def _normalise_idbanks(idbanks: str | int | Iterable[str | int]) -> list[str]:
         msg = "Give at least one INSEE idbank."
         raise ValueError(msg)
     return wanted
+
+
+def _shown(values: Sequence[str]) -> str:
+    """
+    This function lists values for a message, the first ones only when there are many.
+
+    Args:
+        values: The values.
+
+    Returns:
+        At most twenty of them, joined by commas.
+    """
+    return ", ".join([*values[:_SHOWN], *(["..."] if len(values) > _SHOWN else [])])
+
+
+def _check_stored(stored: pd.DataFrame, path: Path) -> None:
+    """
+    This function refuses a stored file that an update would damage or could not repair.
+
+    ``update_frame`` compares idbanks as text. A file whose idbanks lost
+    their leading zeros would get every series a second time, under nine
+    digits, and the short copy would never be updated again.
+
+    Args:
+        stored: The stored rows, as text.
+        path: The file, for the message.
+
+    Raises:
+        SchemaChangeError: If the columns are not those of the tidy shape.
+        ValueError: If an idbank does not have nine digits or occurs twice at
+            one date, or if a date is not written year first.
+    """
+    columns = list(empty_tidy(SERIES_TIDY_DIMS).columns)
+    if set(stored.columns) != set(columns):
+        msg = (
+            f"{path} has the columns {_shown(list(stored.columns))}, and an update "
+            f"needs {', '.join(columns)} (the tidy shape). The file was left as it "
+            "is; give the update a file of its own."
+        )
+        raise SchemaChangeError(msg)
+    idbanks = [str(b) for b in stored["idbank"].fillna("").unique()]
+    wrong = [b for b in idbanks if not re.fullmatch(r"\d{9}", b)]
+    padded = {b: m[1].zfill(9) for b in wrong if (m := _NUMBER.match(b))}
+    problems = []
+    if padded:
+        short, full = next(iter(padded.items()))
+        problems.append(
+            f"It holds idbanks without their leading zeros ({_shown(list(padded))}), "
+            "which a spreadsheet or pandas drops when it reads them as numbers, and "
+            "an update would store these series twice. Write them with nine digits "
+            f"again: {short} is {full}. The README has the lines for pandas, under "
+            '"A CSV saved by another program".'
+        )
+    if twice := [b for b, full in padded.items() if full in idbanks]:
+        problems.append(
+            f"{padded[twice[0]]} is in the file as well: delete the rows under "
+            f"{_shown(twice)} instead, which are older copies with old values."
+        )
+    again = (
+        "delete those rows and name the idbanks in the next update, which fetches "
+        "each series whole."
+    )
+    if lost := [b or "a blank" for b in wrong if b not in padded]:
+        problems.append(
+            f"It holds {_shown(lost)} where an idbank of nine digits should be: {again}"
+        )
+    copies = stored.loc[stored.duplicated(["idbank", "date"]), "idbank"]
+    if copies.notna().any():
+        problems.append(
+            f"It holds {_shown(list(copies.dropna().unique()))} more than once for "
+            f"the same date, and one copy may have old values: {again}"
+        )
+    days = stored["date"].dropna().drop_duplicates()
+    undated = pd.to_datetime(days, format="ISO8601", errors="coerce").isna()
+    if undated.any():
+        problems.append(
+            f"It holds dates that are not year first ({days[undated].iloc[0]}): "
+            "write them such as 2025-11-01."
+        )
+    if problems:
+        msg = f"{path} was not updated and is unchanged. {' '.join(problems)}"
+        raise ValueError(msg)
 
 
 def _count(value: int | None, name: str) -> str | None:

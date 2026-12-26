@@ -150,15 +150,48 @@ logs a warning naming those it got nothing for, and raises
 writes the series; later runs fetch them again (one request per 400 idbanks),
 add new periods and overwrite values INSEE has revised. If nothing changed,
 the file is not touched. The update is wrapkit's `update_frame`: the file is
-sorted by idbank, title and date and has the same bytes on every run, and a
-stored file with other columns raises `wrapkit.incremental.SchemaChangeError`
-instead of being rewritten.
+sorted by idbank, title and date and has the same bytes on every run. A
+stored file with other columns, such as a wide one, raises
+`wrapkit.incremental.SchemaChangeError` (a `ValueError`) before any request and
+is left as it is.
 
 ```python
 client = InseeClient()
 client.update_csv("france.csv", ["001763852", "011818543"])  # first run
 changed = client.update_csv("france.csv")  # later: the rows added or revised
 ```
+
+### A CSV saved by another program
+
+Idbanks are text: `001763852`, not 1763852. A spreadsheet, or pandas without
+`dtype=str`, reads them as numbers and drops the leading zeros when it saves
+the file. `update_csv()` refuses such a file with a `ValueError`, before any
+request, because it would store those series a second time. These lines put the
+zeros back:
+
+```python
+import pandas as pd
+
+path = "france.csv"
+df = pd.read_csv(path, dtype=str)
+nine = df["idbank"].str.removesuffix(".0").str.zfill(9)
+# If a series is there under both spellings, keep the rows with nine digits.
+df = df[(nine == df["idbank"]) | ~nine.isin(df["idbank"])].assign(idbank=nine)
+# If it is there twice under the short number, the first copy is the current one.
+df = df.sort_values(["idbank", "date"], kind="stable")
+df.drop_duplicates(["idbank", "date"]).to_csv(path, index=False)
+```
+
+A file holds both spellings if version 0.2.0 or earlier updated it after the
+zeros were lost. The rows under the short number are then old copies: their
+values were never updated again. If such a file was saved by a spreadsheet once
+more, both copies have the short number.
+
+A number such as `1.2E+07` has lost digits and cannot be completed: delete its
+rows and name the idbank in the next update, which fetches the series whole.
+Dates that a spreadsheet rewrote, such as `01/11/2025`, are refused too: write
+them year first (`2025-11-01`). Any such file can also be deleted and created
+again, since INSEE sends every series from its first observation.
 
 ## Cache
 
