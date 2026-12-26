@@ -68,9 +68,9 @@ What stays here, and is a candidate for wrapkit:
   `wrapkit.sdmx.period_start` returns `None` for them.
 - `_parse_codelist`: a code-list-only structure message (`codelist/...`);
   `wrapkit.sdmx.parse_structure_xml` needs a dataflow in the message. Also
-  the French names (wrapkit keeps only the English name of an item; for a
-  structure, `_in_french` puts them in) and the
-  dataflows' annotations (series count, page URL).
+  the French names (wrapkit keeps only the English name of an item;
+  `_in_french` puts the French ones into a structure) and the dataflows'
+  annotations (series count, page URL).
 
 ## Setup
 

@@ -108,8 +108,8 @@ logs a warning naming those it got nothing for, and raises
 writes the series; later runs fetch them again (one request per 400 idbanks),
 add new periods and overwrite values INSEE has revised. If nothing changed,
 the file is not touched. The update is wrapkit's `update_frame`: the file is
-sorted by idbank and date and has the same bytes on every run. A
-stored file with other columns, such as a wide one, raises
+sorted by idbank and date and has the same bytes on every run. A stored file
+with other columns, such as a wide one, raises
 `wrapkit.incremental.SchemaChangeError` (a `ValueError`) before any request and
 is left as it is.
 
@@ -142,7 +142,8 @@ df = pd.read_csv(path, dtype=str)
 nine = df["idbank"].str.removesuffix(".0").str.zfill(9)
 # If a series is there under both spellings, keep the rows with nine digits.
 df = df[(nine == df["idbank"]) | ~nine.isin(df["idbank"])].assign(idbank=nine)
-# If it is there twice under the short number, the first copy is the current one.
+# If it is there twice under the short number, the first copy is the current one:
+# update_csv() sorts 001763852 before 1763852.
 df = df.sort_values(["idbank", "date"], kind="stable")
 df.drop_duplicates(["idbank", "date"]).to_csv(path, index=False)
 ```
