@@ -631,6 +631,11 @@ class InseeClient(BaseClient):
                 if not part.empty:
                     frames.append(part)
         long = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        if len(frames) > 1:
+            # Each answer is sorted, but the answers come in the order asked for.
+            long = long.sort_values(
+                [sdmx.KEY, sdmx.DATE], kind="stable", ignore_index=True
+            )
         found = set(long["idbank"]) if not long.empty else set()
         missing = [b for b in wanted if b not in found]
         if missing and len(missing) == len(wanted) and not (start or end):

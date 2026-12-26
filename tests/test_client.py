@@ -39,6 +39,7 @@ from tests.conftest import (
     add_route,  # For registering mocked answers
     add_structure,  # For registering the structure answer
     load,  # For loading fixtures
+    serve_series,  # For made-up answers
 )
 
 # --------------------------------------------------------------------------- #
@@ -259,6 +260,18 @@ def test_series_long_lists_are_split(client):
     frame = client.series(many)
     assert len(responses.calls) == 2
     assert len(frame) == 3
+
+
+@responses.activate
+def test_series_of_several_requests_are_sorted(client):
+    """This function checks that rows are sorted by idbank, then date, whatever the order asked for."""
+    wanted = [f"{n:09d}" for n in range(MAX_IDBANKS + 1, 0, -1)]
+    serve_series({b: {"2025-12": "2", "2025-11": "1"} for b in wanted})
+    frame = client.series(wanted)
+    assert len(responses.calls) == 2
+    assert frame["idbank"].tolist() == [b for b in sorted(wanted) for _ in range(2)]
+    assert frame["obs_value"].tolist() == [1, 2] * len(wanted)
+    assert frame.index.tolist() == list(range(len(frame)))
 
 
 # --------------------------------------------------------------------------- #

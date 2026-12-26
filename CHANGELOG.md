@@ -37,6 +37,11 @@ a file made with one of them and what to do with it.
   *Stored files:* a file is affected if some of its titles are in French and
   others in English. No value is wrong; run `update_csv(path)` once without
   idbanks to give it one language.
+- The long frame of `series()` was not sorted by idbank, then date, as
+  documented, when more than 400 idbanks were asked for in another than rising
+  order. Each series was whole and in date order. *Stored files:* only the
+  order of the series differs in a long file written with `write()` or `--out`.
+  Tidy and wide files, and those of `update_csv()`, were always sorted.
 
 ### Changed
 
