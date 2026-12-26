@@ -737,7 +737,7 @@ class InseeClient(BaseClient):
 
         INSEE serves at most a few thousand series a request; a larger query
         raises :class:`~insee.exceptions.RequestTooLargeError`: narrow the
-        key.
+        key, or use the smaller queries INSEE suggests in the message.
 
         Args:
             flow: The dataflow id (``CHOMAGE-TRIM-NATIONAL``); see

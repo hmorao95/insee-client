@@ -74,6 +74,44 @@ def test_error_message():
     assert "expecting 9 got 2" in text
 
 
+def _error(*texts):
+    """
+    This function returns a made-up error message in the layout of INSEE's.
+
+    Returns:
+        The message, with one ``Text`` element per text.
+    """
+    namespace = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1"
+    parts = "".join(
+        f'<com:Text xmlns:com="{namespace}/common">{text}</com:Text>' for text in texts
+    )
+    return (
+        f'<mes:Error xmlns:mes="{namespace}/message"><mes:ErrorMessage code="510">'
+        f"{parts}</mes:ErrorMessage></mes:Error>"
+    )
+
+
+def test_error_message_joins_every_text():
+    """This function checks that the smaller queries INSEE suggests follow its first sentence."""
+    body = _error(
+        "Trop volumineux.", " Requêtes :\n", "/data/X/.TRUE", "", "/data/X/.FALSE"
+    )
+    assert error_message(body) == (
+        "510",
+        "Trop volumineux. Requêtes : /data/X/.TRUE /data/X/.FALSE",
+    )
+
+
+def test_error_message_stays_readable():
+    """This function checks that a long list of queries is cut between two of them, and says so."""
+    paths = [f"/data/X/A{n:03d}.{'B' * 40}" for n in range(300)]
+    _, text = error_message(_error("Trop volumineux.", *paths)) or ("", "")
+    assert text == f"Trop volumineux. {' '.join(paths[:8])} (and 292 more)"
+    # A first text longer than that is cut itself.
+    _, text = error_message(_error("x" * 5000, "y")) or ("", "")
+    assert text == f"{'x' * 500}... (and 1 more)"
+
+
 @pytest.mark.parametrize(
     "body",
     [

@@ -222,7 +222,9 @@ process share the budget; separate processes are not coordinated.
 INSEE also limits the size of one answer: at most 400 idbanks (the client
 splits longer lists) and a few thousand series per dataflow query (INSEE's
 guide says 2,000, its portal 5,000); beyond that INSEE answers HTTP 413
-(`RequestTooLargeError`): narrow the key.
+(`RequestTooLargeError`): narrow the key, or use the smaller queries that INSEE
+suggests and the error message shows. For `/data/COM-EXT/.........TRUE`, that
+is `client.data("COM-EXT", ".........TRUE")`.
 
 HTTP 429 and gateway errors (502, 503, 504) and dropped connections are
 retried up to four times with a growing pause. To go slower, pass a lower

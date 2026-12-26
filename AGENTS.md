@@ -210,7 +210,11 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
 - **500, code 500** "Une erreur inattendue est survenue.": what an unknown
   dataflow gets on a data query. Deterministic, so 500 is not retried
   (`RETRY_POLICY` retries 429, 502, 503 and 504); the message adds a hint.
-- **413, code 510**: too large (`RequestTooLargeError`); not provoked live.
+- **413, code 510**: too large (`RequestTooLargeError`). Seen live on
+  25 December 2026 for `data/COM-EXT/all?lastNObservations=2` (2,781 series):
+  four `Text` elements, the refusal, "Vous pouvez utiliser les requêtes
+  suivantes pour découper la réponse :" and one path for each half,
+  `/data/COM-EXT/.........TRUE` and `/data/COM-EXT/.........FALSE`.
 - **429**: not seen.
 
 ## Conventions

@@ -42,16 +42,18 @@ a file made with one of them and what to do with it.
   order. Each series was whole and in date order. *Stored files:* only the
   order of the series differs in a long file written with `write()` or `--out`.
   Tidy and wide files, and those of `update_csv()`, were always sorted.
+- `RequestTooLargeError` left out the smaller queries that INSEE suggests in
+  its answer. They now follow its first sentence in the message (up to 500
+  characters), ready to pass to `data()`. *Stored files:* none concerned.
 
 ### Changed
 
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of
   chaining `select_new`, `upsert` and `write_frame` itself. Apart from the
-  corrections above, what it adds,
-  keeps and returns is unchanged, and so are the file's bytes (sorted by
-  idbank and date, `\n` line endings). A stored file with other
-  columns now raises `wrapkit.incremental.SchemaChangeError` and is left as
-  it is, instead of being rewritten in the tidy columns.
+  corrections above, what it adds, keeps and returns is unchanged, and so are
+  the file's bytes (sorted by idbank and date, `\n` line endings). A stored
+  file with other columns now raises `wrapkit.incremental.SchemaChangeError`
+  and is left as it is, instead of being rewritten in the tidy columns.
 - Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). Nothing changes for users of this package: 0.11 adds a
   shared update engine (`wrapkit.incremental.update_frame`) that a later release may use.
 - Require wrapkit 0.10 (`wrapkit>=0.10,<0.11`). Every answer the client

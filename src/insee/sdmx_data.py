@@ -75,6 +75,10 @@ _SDMX_MONTH = re.compile(r"^(\d{4})-M(0[1-9]|1[0-2])$")
 
 _PERIOD_HINT = "use 2024, 2024-S1, 2024-Q2, 2024-B3, 2024-06 or 2024-06-03."
 
+# The longest error text kept. A 413 lists the smaller queries to send instead,
+# and a large dataflow may need many.
+_ERROR_LENGTH = 500
+
 # The SDMX-ML message namespace (``mes:Error``).
 _MESSAGE = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"
 _COMMON = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common"
@@ -157,6 +161,11 @@ def error_message(text: str) -> tuple[str, str] | None:
     """
     This function reads an SDMX ``mes:Error`` message.
 
+    A message can hold several texts: a query that is too large (code 510)
+    gets the smaller queries that split it, one path in each. They are joined
+    in order, up to 500 characters; none is cut in the middle, except a first
+    one longer than that.
+
     Args:
         text: An answer body.
 
@@ -173,8 +182,18 @@ def error_message(text: str) -> tuple[str, str] | None:
     found = root.find(f"{{{_MESSAGE}}}ErrorMessage")
     if found is None:
         return None
-    detail = found.findtext(f"{{{_COMMON}}}Text", default="")
-    return found.get("code", ""), " ".join(detail.split())
+    parts = [" ".join((t.text or "").split()) for t in found.iter(f"{{{_COMMON}}}Text")]
+    parts = [part for part in parts if part]
+    detail = ""
+    for i, part in enumerate(parts):
+        joined = f"{detail} {part}".strip()
+        if len(joined) > _ERROR_LENGTH:
+            detail = detail or f"{part[:_ERROR_LENGTH]}..."
+            if left := len(parts) - max(i, 1):
+                detail += f" (and {left} more)"
+            break
+        detail = joined
+    return found.get("code", ""), detail
 
 
 def _ordered(names: set[str], first: Sequence[str]) -> list[str]:
