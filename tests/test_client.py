@@ -434,6 +434,39 @@ def test_codes_from_structure_and_from_codelist(client):
 
 
 @responses.activate
+def test_names_in_french():
+    """This function checks that a French client gets French names for every dimension and its codes."""
+    add_structure(codes=True)
+    add_route("codelist/FR1/CL_PERIODICITE", "codelist_periodicite.xml")
+    with InseeClient(lang="fr") as client:
+        dims = client.dimensions(FLOW).set_index("dimension")
+        sexe = client.codes(FLOW, "SEXE").set_index("code")
+        freq = client.codes(FLOW, "FREQ").set_index("code")
+        structure = client.structure(FLOW, codes=True)
+    assert dims.loc["FREQ", "name"] == "Périodicité"
+    assert sexe.loc["1", "name"] == "Hommes"
+    assert freq.loc["T", "name"] == "Trimestrielle"
+    assert structure.name.startswith("Chômage")
+
+
+@responses.activate
+def test_english_name_where_the_french_one_is_empty():
+    """This function checks that a code or dimension without a French name shows its English one."""
+    text = load("structure_chomage_full.xml")
+    for french in ("Hommes", "Périodicité"):
+        assert f'<com:Name xml:lang="fr">{french}</com:Name>' in text
+        text = text.replace(
+            f'<com:Name xml:lang="fr">{french}</com:Name>', '<com:Name xml:lang="fr"/>'
+        )
+    add_route(f"dataflow/FR1/{FLOW}", text)
+    with InseeClient(lang="fr") as client:
+        dims = client.dimensions(FLOW).set_index("dimension")
+        sexe = client.codes(FLOW, "SEXE").set_index("code")
+    assert dims.loc["FREQ", "name"] == "Frequency"
+    assert sexe["name"].tolist()[:3] == ["Ensemble", "Men", "Femmes"]
+
+
+@responses.activate
 def test_codelist_in_french():
     """This function checks that a code list has both names; name follows the language."""
     add_route("codelist/FR1/CL_PERIODICITE", "codelist_periodicite.xml")

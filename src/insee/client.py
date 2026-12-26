@@ -209,8 +209,9 @@ class InseeClient(BaseClient):
 
         Args:
             base_url: Root URL of the web service.
-            lang: Language of series titles and dataflow names, ``"en"``
-                (default) or ``"fr"``.
+            lang: Language of series titles and of the names of dataflows,
+                dimensions and codes, ``"en"`` (default) or ``"fr"``. A name
+                INSEE does not give in that language comes in the other.
             timeout: Per-request timeout in seconds.
             session: An existing :class:`requests.Session` to reuse. When
                 omitted, the client creates and owns one.
@@ -426,8 +427,8 @@ class InseeClient(BaseClient):
         a few lists shared by every dataflow (``CL_PERIODICITE`` for
         ``FREQ``, ``CL_ZONE_GEO`` for ``REF_AREA``, ``CL_UNITE`` for
         ``UNIT_MEASURE``); :meth:`codes` fetches those on their own. Names
-        are English (wrapkit reads the English name of each item). INSEE
-        sends no content constraint, so ``availability`` is ``None``.
+        are in the client's language. INSEE sends no content constraint, so
+        ``availability`` is ``None``.
 
         Args:
             flow: The dataflow id (``CHOMAGE-TRIM-NATIONAL``), or
@@ -450,6 +451,8 @@ class InseeClient(BaseClient):
         parsed = sdmx.parse_structure_xml(
             str(text), ref, source="INSEE", error=InseeError
         )
+        if self.lang == "fr":
+            parsed = _in_french(parsed, str(text))
         self._structures[memo] = parsed
         return parsed
 
@@ -462,8 +465,8 @@ class InseeClient(BaseClient):
 
         Returns:
             Columns ``position`` (1 for the first part of a key), ``dimension``
-            (the id), ``name`` (the concept's English name) and ``codelist``
-            (the code list's id).
+            (the id), ``name`` (the concept's name, in the client's language)
+            and ``codelist`` (the code list's id).
         """
         structure = self.structure(flow, codes=True)
         rows = [
@@ -488,7 +491,7 @@ class InseeClient(BaseClient):
             dimension: The dimension id, in any case (``ref_area``).
 
         Returns:
-            Columns ``code`` and ``name`` (English).
+            Columns ``code`` and ``name`` (in the client's language).
 
         Raises:
             ValueError: If the dataflow has no such dimension.
@@ -1273,6 +1276,40 @@ def _names(element: ET.Element) -> dict[str, str]:
         str(n.get(_XML_LANG, "")): " ".join((n.text or "").split())
         for n in element.findall(f"{{{_COM}}}Name")
     }
+
+
+def _in_french(structure: sdmx.Structure, text: str) -> sdmx.Structure:
+    """
+    This function puts INSEE's French names into a structure, which wrapkit reads in English.
+
+    Args:
+        structure: The parsed structure.
+        text: The message it was parsed from.
+
+    Returns:
+        The structure with the French name of the dataflow, the concepts and
+        the codes; the English one stays where INSEE gives no French name.
+    """
+    root = sdmx.parse_xml(text, source="INSEE", error=InseeError)
+
+    def french(item: ET.Element, english: str) -> str:
+        return _names(item).get("fr") or english
+
+    flows = [f for f in root.iter(f"{{{_STR}}}Dataflow") if f.get("id") == structure.flow.id]  # fmt: skip
+    concepts = dict(structure.concepts)
+    for scheme in root.iter(f"{{{_STR}}}ConceptScheme"):
+        for item in scheme.findall(f"{{{_STR}}}Concept"):
+            key = (scheme.get("id", ""), item.get("id", ""))
+            concepts[key] = french(item, concepts[key])
+    codelists = {key: dict(names) for key, names in structure.codelists.items()}
+    for codelist in root.iter(f"{{{_STR}}}Codelist"):
+        names = codelists[codelist.get("agencyID", ""), codelist.get("id", ""), codelist.get("version", "")]  # fmt: skip
+        for item in codelist.findall(f"{{{_STR}}}Code"):
+            code = item.get("id", "")
+            names[code] = french(item, names[code])
+    return structure._replace(
+        name=french(flows[0], structure.name), concepts=concepts, codelists=codelists
+    )
 
 
 def _parse_dataflows(text: str, lang: str) -> pd.DataFrame:

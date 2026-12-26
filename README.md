@@ -108,9 +108,10 @@ What the options mean:
 - `start`, `end`: the first and last period, both inclusive: `2020`,
   `2020-S1`, `2020-Q2`, `2020-B3` (sent as its months), `2020-06`, or a date.
 - `first_n`, `last_n`: the oldest or latest N observations of each series.
-- `lang`: the language of series titles and dataflow names, `"en"` (default)
-  or `"fr"`. Dimension and code names from `dimensions()` and `codes()` are
-  English; `codelist()` gives both.
+- `lang`: the language of series titles and of the names of dataflows,
+  dimensions and codes, `"en"` (default) or `"fr"`. Where INSEE gives no name
+  in that language you get the other one. `dataflows()` and `codelist()` give
+  both.
 
 ## Output shapes
 

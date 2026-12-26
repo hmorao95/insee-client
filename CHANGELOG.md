@@ -45,6 +45,13 @@ a file made with one of them and what to do with it.
 - `RequestTooLargeError` left out the smaller queries that INSEE suggests in
   its answer. They now follow its first sentence in the message (up to 500
   characters), ready to pass to `data()`. *Stored files:* none concerned.
+- With `lang="fr"`, `codes()` gave French names for the dimensions `FREQ`,
+  `REF_AREA` and `UNIT_MEASURE` and English ones for the others. All names of
+  `codes()`, `dimensions()` and `structure()` now follow the client's
+  language, with the English name where INSEE gives no French one. With
+  `lang="en"`, the default, nothing changes. *Stored files:* a list of codes
+  or dimensions saved with `--lang fr` has English names in part; save it
+  again if you use them.
 
 ### Changed
 
