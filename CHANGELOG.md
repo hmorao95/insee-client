@@ -27,13 +27,24 @@ a file made with one of them and what to do with it.
   It raises `wrapkit.incremental.SchemaChangeError`, with or without idbanks
   and before any request, and the command prints one line. *Stored files:* none
   was changed by this fault.
+- `update_csv()` with a client in the other language than the file's reported
+  every fetched observation as added or revised, although INSEE had changed no
+  value, and left French and English titles in one file when only some of its
+  series were updated. Now every stored row takes the title in the client's
+  language, once, with one warning in the log, and only new and changed values
+  are returned and counted. The titles of series not asked for take one more
+  request per 400 of them. A series that INSEE renames is treated the same way.
+  *Stored files:* a file is affected if some of its titles are in French and
+  others in English. No value is wrong; run `update_csv(path)` once without
+  idbanks to give it one language.
 
 ### Changed
 
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of
-  chaining `select_new`, `upsert` and `write_frame` itself. What it adds,
+  chaining `select_new`, `upsert` and `write_frame` itself. Apart from the
+  corrections above, what it adds,
   keeps and returns is unchanged, and so are the file's bytes (sorted by
-  idbank, title and date, `\n` line endings). A stored file with other
+  idbank and date, `\n` line endings). A stored file with other
   columns now raises `wrapkit.incremental.SchemaChangeError` and is left as
   it is, instead of being rewritten in the tidy columns.
 - Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). Nothing changes for users of this package: 0.11 adds a

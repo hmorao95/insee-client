@@ -10,6 +10,7 @@ import pytest  # For parametrize and raises
 import responses  # For mocking the INSEE web service
 from wrapkit.incremental import SchemaChangeError  # For the column-change error
 
+from insee import InseeClient  # For clients in both languages
 from insee.cli import main  # For the update-csv command
 from tests.conftest import (
     CPI,  # For the CPI idbank
@@ -205,3 +206,69 @@ def test_file_of_another_shape(client, tmp_path, idbanks, capsys):
     assert capsys.readouterr().err.splitlines() == [f"Error: {info.value}"]
     assert path.read_bytes() == before
     assert len(responses.calls) == 0
+
+
+# --------------------------------------------------------------------------- #
+# Titles
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("idbanks", [None, CPI])
+@responses.activate
+def test_titles_take_the_language_once(tmp_path, caplog, idbanks):
+    """This function checks that another language changes the titles alone, in every row, with one warning."""
+    path = tmp_path / "france.csv"
+    serve_series(FIRST)
+    InseeClient(lang="fr").update_csv(path, [CPI, UNEMPLOYMENT])
+    french = _stored(path)
+
+    assert InseeClient().update_csv(path, idbanks).empty
+    english = _stored(path)
+    assert english["title"].unique().tolist() == [
+        f"Title {CPI}",
+        f"Title {UNEMPLOYMENT}",
+    ]
+    others = ["date", "idbank", "value", "unit"]
+    pd.testing.assert_frame_equal(english[others], french[others])
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert "2 series" in warnings[0]
+    assert "English" in warnings[0]
+
+    caplog.clear()
+    written = path.read_bytes()
+    responses.calls.reset()
+    assert InseeClient().update_csv(path, idbanks).empty
+    assert path.read_bytes() == written
+    assert len(responses.calls) == 1
+    assert not caplog.records
+
+
+@responses.activate
+def test_new_language_and_new_values(tmp_path):
+    """This function checks that only new and revised values are reported when the language changes too."""
+    path = tmp_path / "france.csv"
+    serve_series(FIRST)
+    InseeClient(lang="fr").update_csv(path, [CPI, UNEMPLOYMENT])
+    serve_series({**REVISED, UNEMPLOYMENT: {"2026-01": "8.1", "2025-12": "8.2"}})
+    changed = InseeClient().update_csv(path)
+    assert changed["idbank"].tolist() == [CPI, UNEMPLOYMENT]
+    assert changed["value"].tolist() == [119.8, 8.1]
+    stored = pd.read_csv(path, dtype={"idbank": str})
+    # November of the second series is no longer sent: kept, under the new title.
+    assert stored["value"].tolist() == [119.67, 119.8, 8.3, 8.2, 8.1]
+    assert stored["title"].str.startswith("Title").all()
+
+
+@responses.activate
+def test_withdrawn_series_keeps_its_title(tmp_path):
+    """This function checks that a series INSEE no longer knows does not stop a change of language."""
+    path = tmp_path / "france.csv"
+    serve_series(FIRST)
+    InseeClient(lang="fr").update_csv(path, [CPI, UNEMPLOYMENT])
+    serve_series({CPI: FIRST[CPI]})
+    assert InseeClient().update_csv(path, CPI).empty
+    assert _stored(path)["title"].unique().tolist() == [
+        f"Title {CPI}",
+        f"Titre {UNEMPLOYMENT}",
+    ]

@@ -11,6 +11,7 @@ DataFrames.
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import contextlib  # For series INSEE no longer knows
 import re  # For the idbank, challenge and count patterns
 from collections.abc import Mapping  # For keys given as dimension mappings
 from pathlib import Path  # For the output and CSV paths
@@ -83,8 +84,15 @@ MAX_IDBANKS = 400
 #: The languages of titles and names: English or French.
 LANGUAGES = ("en", "fr")
 
+# Their names, for messages.
+_LANGUAGE_NAMES = {"en": "English", "fr": "French"}
+
 #: The dimension columns of the tidy shape of :meth:`InseeClient.series`.
 SERIES_TIDY_DIMS = ("idbank", "title")
+
+# What identifies a row of a stored CSV, and its order. The title is a label: it
+# follows the client's language and changes when INSEE renames a series.
+_STORED_KEY = ("idbank", "date")
 
 #: Where INSEE states the limit: the BDM API's terms of use (CGU, section 4)
 #: on its API portal.
@@ -838,7 +846,14 @@ class InseeClient(BaseClient):
         400 idbanks), add new periods and overwrite values INSEE has revised;
         series not yet in the file are added. The file is left untouched when
         nothing changed. The update is wrapkit's ``update_frame``: the file is
-        sorted by idbank, title and date and has the same bytes on every run.
+        sorted by idbank and date and has the same bytes on every run.
+
+        The titles are those INSEE has now, in the client's language. When one
+        differs from the file's (another ``lang``, or a series INSEE has
+        renamed), every stored row takes its current title, the series not
+        asked for included (one more request per 400 of them), and one warning
+        is logged. A new title is not a revision: only new and changed values
+        are returned.
 
         A stored file that cannot be updated is refused before any request
         and left as it is: one with other columns raises
@@ -853,7 +868,7 @@ class InseeClient(BaseClient):
                 from the file when ``None``.
 
         Returns:
-            The rows added or revised (empty when the file was current).
+            The rows added or revised (empty when no value changed).
 
         Raises:
             ValueError: If no idbanks are given and the file holds none, or if
@@ -873,24 +888,77 @@ class InseeClient(BaseClient):
                 raise ValueError(msg)
             idbanks = [str(b) for b in stored["idbank"].unique()]
         fresh = self.series(idbanks, tidy=True)
+        retitled = self._retitled(stored, fresh, csv_path)
         result = update_frame(
             csv_path,
             fresh,
-            ["idbank", "date"],
-            [*SERIES_TIDY_DIMS, "date"],
-            value_cols=["value", "unit", "title"],
+            _STORED_KEY,
+            value_cols=["value", "unit"],
             number_cols=["value"],
+            # With new titles this only finds the new and changed values.
+            dry_run=not retitled.empty,
         )
+        changes = result.changes
+        if not retitled.empty:
+            result = update_frame(
+                csv_path,
+                # Of a row in both, update_frame keeps the last: the fetched one.
+                pd.concat([retitled, fresh], ignore_index=True),
+                _STORED_KEY,
+                value_cols=["value", "unit", "title"],
+                number_cols=["value"],
+            )
         if not result.written:
             _log.info("%s is already up to date", csv_path)
-            return result.changes
+            return changes
         _log.info(
             "Added or revised %d observations in %s (%d rows)",
-            len(result.changes),
+            len(changes),
             csv_path,
             result.rows,
         )
-        return result.changes
+        return changes
+
+    def _retitled(
+        self, stored: pd.DataFrame, fresh: pd.DataFrame, path: Path
+    ) -> pd.DataFrame:
+        """
+        This method returns the stored rows whose title is out of date, with the current one.
+
+        If the title of a fetched series differs from the stored one, INSEE is
+        asked for the titles of the file's other series too, so a file never
+        holds two languages.
+
+        Args:
+            stored: The stored rows.
+            fresh: The rows just fetched, in the tidy shape.
+            path: The file, for the log.
+
+        Returns:
+            Those rows under their current title (usually none).
+        """
+        titles = _titles(fresh)
+        if not _outdated(stored, titles).any():
+            return stored.iloc[0:0]
+        others = [b for b in stored["idbank"].unique() if b not in titles]
+        if others:
+            # A series INSEE no longer knows keeps its title.
+            with contextlib.suppress(SeriesNotFoundError):
+                titles |= _titles(self.series(others, last_n=1, tidy=True))
+        rows = stored[_outdated(stored, titles)]
+        rows = rows.assign(
+            title=rows["idbank"].map(titles),
+            date=pd.to_datetime(rows["date"], format="ISO8601"),
+        )
+        _log.warning(
+            "%s: %d series take the title INSEE gives them now in %s, such as %r; "
+            "this alone changes no value",
+            path,
+            rows["idbank"].nunique(),
+            _LANGUAGE_NAMES[self.lang],
+            rows["title"].iloc[0],
+        )
+        return rows
 
 
 # --------------------------------------------------------------------------- #
@@ -1106,6 +1174,35 @@ def _check_stored(stored: pd.DataFrame, path: Path) -> None:
     if problems:
         msg = f"{path} was not updated and is unchanged. {' '.join(problems)}"
         raise ValueError(msg)
+
+
+def _titles(tidy: pd.DataFrame) -> dict[str, str]:
+    """
+    This function returns the title of each series.
+
+    Args:
+        tidy: Rows with ``idbank`` and ``title``.
+
+    Returns:
+        Idbank to title; a series without one is left out.
+    """
+    named = tidy[tidy["title"].fillna("") != ""]
+    return dict(zip(named["idbank"], named["title"], strict=True))
+
+
+def _outdated(stored: pd.DataFrame, titles: Mapping[str, str]) -> pd.Series:
+    """
+    This function tells which stored rows have another title than the current one.
+
+    Args:
+        stored: The stored rows.
+        titles: The current title of some series, by idbank.
+
+    Returns:
+        Whether each row's series is in ``titles`` under another title.
+    """
+    current = stored["idbank"].map(titles)
+    return current.notna() & (stored["title"].fillna("") != current)
 
 
 def _count(value: int | None, name: str) -> str | None:

@@ -150,7 +150,7 @@ logs a warning naming those it got nothing for, and raises
 writes the series; later runs fetch them again (one request per 400 idbanks),
 add new periods and overwrite values INSEE has revised. If nothing changed,
 the file is not touched. The update is wrapkit's `update_frame`: the file is
-sorted by idbank, title and date and has the same bytes on every run. A
+sorted by idbank and date and has the same bytes on every run. A
 stored file with other columns, such as a wide one, raises
 `wrapkit.incremental.SchemaChangeError` (a `ValueError`) before any request and
 is left as it is.
@@ -160,6 +160,13 @@ client = InseeClient()
 client.update_csv("france.csv", ["001763852", "011818543"])  # first run
 changed = client.update_csv("france.csv")  # later: the rows added or revised
 ```
+
+The titles in the file are those INSEE has now, in the client's language. After
+a run with another `lang`, or when INSEE has renamed a series, every row takes
+its current title, once, and a warning in the log says so. The titles of series
+you did not ask for come with one more request per 400 of them. A new title is
+not a revision: `update_csv()` returns, and the command line counts, only new
+and changed values.
 
 ### A CSV saved by another program
 
