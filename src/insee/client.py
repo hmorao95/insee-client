@@ -11,6 +11,7 @@ DataFrames.
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import contextlib  # For series INSEE no longer knows
 import re  # For the idbank, challenge and count patterns
 from collections.abc import Mapping  # For keys given as dimension mappings
 from pathlib import Path  # For the output and CSV paths
@@ -37,6 +38,7 @@ from wrapkit.http import (
     RetryPolicy,  # For the retry rules
 )
 from wrapkit.incremental import (
+    SchemaChangeError,  # For stored files of another shape
     read_existing,  # For reading a prior extract
     update_frame,  # For updating a CSV in place
 )
@@ -59,7 +61,7 @@ from insee.sdmx_data import (
 if TYPE_CHECKING:
     import datetime as dt  # For the date type hints
     import xml.etree.ElementTree as ET  # For the XML element type hint
-    from collections.abc import Iterable  # For the iterable idbanks type hint
+    from collections.abc import Iterable, Sequence  # For the lists of idbanks
 
     import polars as pl  # For the polars DataFrame type hint
     import requests  # For the session and response type hints
@@ -82,8 +84,15 @@ MAX_IDBANKS = 400
 #: The languages of titles and names: English or French.
 LANGUAGES = ("en", "fr")
 
+# Their names, for messages.
+_LANGUAGE_NAMES = {"en": "English", "fr": "French"}
+
 #: The dimension columns of the tidy shape of :meth:`InseeClient.series`.
 SERIES_TIDY_DIMS = ("idbank", "title")
+
+# What identifies a row of a stored CSV, and its order. The title is a label: it
+# follows the client's language and changes when INSEE renames a series.
+_STORED_KEY = ("idbank", "date")
 
 #: Where INSEE states the limit: the BDM API's terms of use (CGU, section 4)
 #: on its API portal.
@@ -121,8 +130,11 @@ _IDBANK = re.compile(r"^\d{1,9}$")
 # A separator between idbanks in a string: "+", "," or blanks.
 _IDBANK_SEP = re.compile(r"[+,\s]+")
 
-# At most this many unknown idbanks are named in a log line.
-_LOGGED_IDBANKS = 20
+# A stored idbank that another program took for a number: 1763852, 1763852.0.
+_NUMBER = re.compile(r"^(\d{1,9})(?:\.0*)?$")
+
+# At most this many idbanks (or columns) are named in a message.
+_SHOWN = 20
 
 # The SDMX error code of "no results" (HTTP 404).
 _NO_RESULTS = "100"
@@ -197,8 +209,9 @@ class InseeClient(BaseClient):
 
         Args:
             base_url: Root URL of the web service.
-            lang: Language of series titles and dataflow names, ``"en"``
-                (default) or ``"fr"``.
+            lang: Language of series titles and of the names of dataflows,
+                dimensions and codes, ``"en"`` (default) or ``"fr"``. A name
+                INSEE does not give in that language comes in the other.
             timeout: Per-request timeout in seconds.
             session: An existing :class:`requests.Session` to reuse. When
                 omitted, the client creates and owns one.
@@ -414,8 +427,8 @@ class InseeClient(BaseClient):
         a few lists shared by every dataflow (``CL_PERIODICITE`` for
         ``FREQ``, ``CL_ZONE_GEO`` for ``REF_AREA``, ``CL_UNITE`` for
         ``UNIT_MEASURE``); :meth:`codes` fetches those on their own. Names
-        are English (wrapkit reads the English name of each item). INSEE
-        sends no content constraint, so ``availability`` is ``None``.
+        are in the client's language. INSEE sends no content constraint, so
+        ``availability`` is ``None``.
 
         Args:
             flow: The dataflow id (``CHOMAGE-TRIM-NATIONAL``), or
@@ -438,6 +451,8 @@ class InseeClient(BaseClient):
         parsed = sdmx.parse_structure_xml(
             str(text), ref, source="INSEE", error=InseeError
         )
+        if self.lang == "fr":
+            parsed = _in_french(parsed, str(text))
         self._structures[memo] = parsed
         return parsed
 
@@ -450,8 +465,8 @@ class InseeClient(BaseClient):
 
         Returns:
             Columns ``position`` (1 for the first part of a key), ``dimension``
-            (the id), ``name`` (the concept's English name) and ``codelist``
-            (the code list's id).
+            (the id), ``name`` (the concept's name, in the client's language)
+            and ``codelist`` (the code list's id).
         """
         structure = self.structure(flow, codes=True)
         rows = [
@@ -476,7 +491,7 @@ class InseeClient(BaseClient):
             dimension: The dimension id, in any case (``ref_area``).
 
         Returns:
-            Columns ``code`` and ``name`` (English).
+            Columns ``code`` and ``name`` (in the client's language).
 
         Raises:
             ValueError: If the dataflow has no such dimension.
@@ -619,16 +634,20 @@ class InseeClient(BaseClient):
                 if not part.empty:
                     frames.append(part)
         long = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        if len(frames) > 1:
+            # The parser sorts each answer; the answers follow the order asked for.
+            long = long.sort_values(
+                [sdmx.KEY, sdmx.DATE], kind="stable", ignore_index=True
+            )
         found = set(long["idbank"]) if not long.empty else set()
         missing = [b for b in wanted if b not in found]
         if missing and len(missing) == len(wanted) and not (start or end):
             raise SeriesNotFoundError(missing)
         if missing:
-            shown = ", ".join(missing[:_LOGGED_IDBANKS])
-            if len(missing) > _LOGGED_IDBANKS:
-                shown += ", ..."
             _log.warning(
-                "INSEE sent no observations for %d idbank(s): %s", len(missing), shown
+                "INSEE sent no observations for %d idbank(s): %s",
+                len(missing),
+                _shown(missing),
             )
         _log.info(
             "Fetched %d observations for %d series",
@@ -721,7 +740,7 @@ class InseeClient(BaseClient):
 
         INSEE serves at most a few thousand series a request; a larger query
         raises :class:`~insee.exceptions.RequestTooLargeError`: narrow the
-        key.
+        key, or use the smaller queries INSEE suggests in the message.
 
         Args:
             flow: The dataflow id (``CHOMAGE-TRIM-NATIONAL``); see
@@ -835,9 +854,21 @@ class InseeClient(BaseClient):
         400 idbanks), add new periods and overwrite values INSEE has revised;
         series not yet in the file are added. The file is left untouched when
         nothing changed. The update is wrapkit's ``update_frame``: the file is
-        sorted by idbank, title and date and has the same bytes on every run,
-        and a stored file with other columns raises
-        ``wrapkit.incremental.SchemaChangeError``.
+        sorted by idbank and date and has the same bytes on every run.
+
+        The titles are those INSEE has now, in the client's language. When one
+        differs from the file's (another ``lang``, or a series INSEE has
+        renamed), every stored row takes its current title, the series not
+        asked for included (one more request per 400 of them), and one warning
+        is logged. A new title is not a revision: only new and changed values
+        are returned.
+
+        A stored file that cannot be updated is refused before any request
+        and left as it is: one with other columns raises
+        ``wrapkit.incremental.SchemaChangeError`` (a ``ValueError``), and one
+        whose idbanks lost their leading zeros, because a spreadsheet or
+        pandas read them as numbers and saved them, a ``ValueError`` that
+        says how to put them back.
 
         Args:
             path: The CSV to create or update.
@@ -845,41 +876,97 @@ class InseeClient(BaseClient):
                 from the file when ``None``.
 
         Returns:
-            The rows added or revised (empty when the file was current).
+            The rows added or revised (empty when no value changed).
 
         Raises:
-            ValueError: If no idbanks are given and the file holds none.
-        """
+            ValueError: If no idbanks are given and the file holds none, or if
+                its idbanks or dates were rewritten by another program.
+            SchemaChangeError: If the file has other columns than the tidy
+                shape.
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check_stored
         csv_path = Path(path)
-        existed = csv_path.exists()
-        like = empty_tidy(SERIES_TIDY_DIMS)
-        stored = (
-            read_existing(csv_path, like, value_cols=["value"]) if existed else like
+        # A missing file reads as an empty one with the tidy columns.
+        stored = read_existing(
+            csv_path, empty_tidy(SERIES_TIDY_DIMS), value_cols=["value"]
         )
+        _check_stored(stored, csv_path)
         if idbanks is None:
             if stored.empty:
                 msg = "Give the idbanks to fetch: the file holds none."
                 raise ValueError(msg)
             idbanks = [str(b) for b in stored["idbank"].unique()]
         fresh = self.series(idbanks, tidy=True)
+        retitled = self._retitled(stored, fresh, csv_path)
         result = update_frame(
             csv_path,
             fresh,
-            ["idbank", "date"],
-            [*SERIES_TIDY_DIMS, "date"],
-            value_cols=["value", "unit", "title"],
+            _STORED_KEY,
+            value_cols=["value", "unit"],
             number_cols=["value"],
+            # With new titles this only finds the new and changed values.
+            dry_run=not retitled.empty,
         )
+        changes = result.changes
+        if not retitled.empty:
+            result = update_frame(
+                csv_path,
+                # Of a row in both, update_frame keeps the last: the fetched one.
+                pd.concat([retitled, fresh], ignore_index=True),
+                _STORED_KEY,
+                value_cols=["value", "unit", "title"],
+                number_cols=["value"],
+            )
         if not result.written:
             _log.info("%s is already up to date", csv_path)
-            return result.changes
+            return changes
         _log.info(
             "Added or revised %d observations in %s (%d rows)",
-            len(result.changes),
+            len(changes),
             csv_path,
             result.rows,
         )
-        return result.changes
+        return changes
+
+    def _retitled(
+        self, stored: pd.DataFrame, fresh: pd.DataFrame, path: Path
+    ) -> pd.DataFrame:
+        """
+        This method returns the stored rows whose title is out of date, with the current one.
+
+        If the title of a fetched series differs from the stored one, INSEE is
+        asked for the titles of the file's other series too, so a file never
+        holds two languages.
+
+        Args:
+            stored: The stored rows.
+            fresh: The rows just fetched, in the tidy shape.
+            path: The file, for the log.
+
+        Returns:
+            Those rows under their current title (usually none).
+        """
+        titles = _titles(fresh)
+        if not _outdated(stored, titles).any():
+            return stored.iloc[0:0]
+        others = [b for b in stored["idbank"].unique() if b not in titles]
+        if others:
+            # A series INSEE no longer knows keeps its title.
+            with contextlib.suppress(SeriesNotFoundError):
+                titles |= _titles(self.series(others, last_n=1, tidy=True))
+        rows = stored[_outdated(stored, titles)]
+        rows = rows.assign(
+            title=rows["idbank"].map(titles),
+            date=pd.to_datetime(rows["date"], format="ISO8601"),
+        )
+        _log.warning(
+            "%s: %d series take the title INSEE gives them now in %s, such as %r; "
+            "this alone changes no value",
+            path,
+            rows["idbank"].nunique(),
+            _LANGUAGE_NAMES[self.lang],
+            rows["title"].iloc[0],
+        )
+        return rows
 
 
 # --------------------------------------------------------------------------- #
@@ -1015,6 +1102,117 @@ def _normalise_idbanks(idbanks: str | int | Iterable[str | int]) -> list[str]:
     return wanted
 
 
+def _shown(values: Sequence[str]) -> str:
+    """
+    This function lists values for a message, the first ones only when there are many.
+
+    Args:
+        values: The values.
+
+    Returns:
+        At most twenty of them, joined by commas.
+    """
+    return ", ".join([*values[:_SHOWN], *(["..."] if len(values) > _SHOWN else [])])
+
+
+def _check_stored(stored: pd.DataFrame, path: Path) -> None:
+    """
+    This function refuses a stored file that an update would damage or could not repair.
+
+    ``update_frame`` compares idbanks as text. A file whose idbanks lost
+    their leading zeros would get every series a second time, under nine
+    digits, and the short copy would never be updated again.
+
+    Args:
+        stored: The stored rows, as text.
+        path: The file, for the message.
+
+    Raises:
+        SchemaChangeError: If the columns are not those of the tidy shape.
+        ValueError: If an idbank does not have nine digits or occurs twice at
+            one date, or if a date is not written year first.
+    """
+    columns = list(empty_tidy(SERIES_TIDY_DIMS).columns)
+    if set(stored.columns) != set(columns):
+        msg = (
+            f"{path} has the columns {_shown(list(stored.columns))}, and an update "
+            f"needs {', '.join(columns)} (the tidy shape). The file was left as it "
+            "is; give the update a file of its own."
+        )
+        raise SchemaChangeError(msg)
+    idbanks = [str(b) for b in stored["idbank"].fillna("").unique()]
+    wrong = [b for b in idbanks if not re.fullmatch(r"\d{9}", b)]
+    padded = {b: m[1].zfill(9) for b in wrong if (m := _NUMBER.match(b))}
+    problems = []
+    if padded:
+        short, full = next(iter(padded.items()))
+        problems.append(
+            f"It holds idbanks without their leading zeros ({_shown(list(padded))}), "
+            "which a spreadsheet or pandas drops when it reads them as numbers, and "
+            "an update would store these series twice. Write them with nine digits "
+            f"again: {short} is {full}. The README has the lines for pandas, under "
+            '"A CSV saved by another program".'
+        )
+    if twice := [b for b, full in padded.items() if full in idbanks]:
+        problems.append(
+            f"{padded[twice[0]]} is in the file as well: delete the rows under "
+            f"{_shown(twice)} instead, which are older copies with old values."
+        )
+    again = (
+        "delete those rows and name the idbanks in the next update, which fetches "
+        "each series whole."
+    )
+    if lost := [b or "a blank" for b in wrong if b not in padded]:
+        problems.append(
+            f"It holds {_shown(lost)} where an idbank of nine digits should be: {again}"
+        )
+    copies = stored.loc[stored.duplicated(["idbank", "date"]), "idbank"]
+    if copies.notna().any():
+        problems.append(
+            f"It holds {_shown(list(copies.dropna().unique()))} more than once for "
+            f"the same date, and one copy may have old values: {again}"
+        )
+    days = stored["date"].dropna().drop_duplicates()
+    undated = pd.to_datetime(days, format="ISO8601", errors="coerce").isna()
+    if undated.any():
+        problems.append(
+            f"It holds dates that are not year first ({days[undated].iloc[0]}): "
+            "write them such as 2025-11-01."
+        )
+    if problems:
+        msg = f"{path} was not updated and is unchanged. {' '.join(problems)}"
+        raise ValueError(msg)
+
+
+def _titles(tidy: pd.DataFrame) -> dict[str, str]:
+    """
+    This function returns the title of each series.
+
+    Args:
+        tidy: Rows with ``idbank`` and ``title``.
+
+    Returns:
+        Idbank to title; a series without one is left out.
+    """
+    named = tidy[tidy["title"].fillna("") != ""]
+    return dict(zip(named["idbank"], named["title"], strict=True))
+
+
+def _outdated(stored: pd.DataFrame, titles: Mapping[str, str]) -> pd.Series:
+    """
+    This function tells which stored rows have another title than the current one.
+
+    Args:
+        stored: The stored rows.
+        titles: The current title of some series, by idbank.
+
+    Returns:
+        Whether each row's series is in ``titles`` under another title.
+    """
+    current = stored["idbank"].map(titles)
+    return current.notna() & (stored["title"].fillna("") != current)
+
+
 def _count(value: int | None, name: str) -> str | None:
     """
     This function checks a ``first_n``/``last_n`` argument.
@@ -1078,6 +1276,40 @@ def _names(element: ET.Element) -> dict[str, str]:
         str(n.get(_XML_LANG, "")): " ".join((n.text or "").split())
         for n in element.findall(f"{{{_COM}}}Name")
     }
+
+
+def _in_french(structure: sdmx.Structure, text: str) -> sdmx.Structure:
+    """
+    This function puts INSEE's French names into a structure, which wrapkit reads in English.
+
+    Args:
+        structure: The parsed structure.
+        text: The message it was parsed from.
+
+    Returns:
+        The structure with the French name of the dataflow, the concepts and
+        the codes; the English one stays where INSEE gives no French name.
+    """
+    root = sdmx.parse_xml(text, source="INSEE", error=InseeError)
+
+    def french(item: ET.Element, english: str) -> str:
+        return _names(item).get("fr") or english
+
+    flows = [f for f in root.iter(f"{{{_STR}}}Dataflow") if f.get("id") == structure.flow.id]  # fmt: skip
+    concepts = dict(structure.concepts)
+    for scheme in root.iter(f"{{{_STR}}}ConceptScheme"):
+        for item in scheme.findall(f"{{{_STR}}}Concept"):
+            key = (scheme.get("id", ""), item.get("id", ""))
+            concepts[key] = french(item, concepts[key])
+    codelists = {key: dict(names) for key, names in structure.codelists.items()}
+    for codelist in root.iter(f"{{{_STR}}}Codelist"):
+        names = codelists[codelist.get("agencyID", ""), codelist.get("id", ""), codelist.get("version", "")]  # fmt: skip
+        for item in codelist.findall(f"{{{_STR}}}Code"):
+            code = item.get("id", "")
+            names[code] = french(item, names[code])
+    return structure._replace(
+        name=french(flows[0], structure.name), concepts=concepts, codelists=codelists
+    )
 
 
 def _parse_dataflows(text: str, lang: str) -> pd.DataFrame:

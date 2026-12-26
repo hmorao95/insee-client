@@ -42,11 +42,14 @@ What the options mean:
   case and order; those left out match any code. `None` asks for every series
   of the dataflow.
 - `start`, `end`: the first and last period, both inclusive: `2020`,
-  `2020-S1`, `2020-Q2`, `2020-B3` (sent as its months), `2020-06`, or a date.
+  `2020-S1`, `2020-Q2`, `2020-B3` (sent as its months), `2020-06`, or a date
+  (a date object or text such as `2020-06-03`). A day with two readings, such
+  as `03/06/2020`, is refused.
 - `first_n`, `last_n`: the oldest or latest N observations of each series.
-- `lang`: the language of series titles and dataflow names, `"en"` (default)
-  or `"fr"`. Dimension and code names from `dimensions()` and `codes()` are
-  English; `codelist()` gives both.
+- `lang`: the language of series titles and of the names of dataflows,
+  dimensions and codes, `"en"` (default) or `"fr"`. Where INSEE gives no name
+  in that language you get the other one. `dataflows()` and `codelist()` give
+  both.
 
 ## Output shapes
 
@@ -62,10 +65,29 @@ The default, long frame has one row per series and observation:
 | series attributes | `idbank`, `freq`, `title_fr`, `title_en`, `last_update`, `unit_measure`, `unit_mult`, `ref_area`, `decimals`, and `base_per` when INSEE sends it (text) |
 | observation attributes | `obs_status`, `obs_qual`, `obs_type`, and `obs_rev`, `obs_conf`, `date_jo` when sent (text) |
 
-`OBS_STATUS` is `A` (final), `P` (provisional), `SD` (semi-final), `R`
-(revised), `E` (estimated) or `O` (missing); `OBS_QUAL` is `DEF` (final), `P`,
-`SD`, `E` or `F` (forecast). `DATE_JO` is the date of publication in the
-Journal officiel. Rows are sorted by key, then date.
+`OBS_STATUS` has ten values, here in INSEE's words
+(`client.codelist("CL_OBS_STATUS")` gives them in both languages):
+
+| Status | Meaning |
+|---|---|
+| `A` | Normal value |
+| `E` | Estimated value |
+| `F` | Forecast value |
+| `N` | Not significant value |
+| `O` | Missing value |
+| `P` | Provisional value |
+| `Q` | Missing value; suppressed (in French: covered by statistical secrecy) |
+| `R` | Revised value |
+| `SD` | Semi-final value |
+| `U` | Low reliability value (in French: "valeur atypique", an unusual value) |
+
+Look at the status before you use the values: most observations of the
+wholesale trade survey (`ENQ-CONJ-COM-GROS`) from March to December 2020, for
+example, are `U`. Only the long frame has it; the tidy and wide shapes and the
+files of `update_csv()` do not.
+
+`OBS_QUAL` is `DEF` (final), `P`, `SD`, `E` or `F` (forecast). `DATE_JO` is the
+date of publication in the Journal officiel. Rows are sorted by key, then date.
 
 `tidy=True` gives the shape shared with the author's other wrappers: `date`,
 the dimensions (`idbank` and `title` for `series`, the dataflow's dimensions
@@ -86,15 +108,65 @@ logs a warning naming those it got nothing for, and raises
 writes the series; later runs fetch them again (one request per 400 idbanks),
 add new periods and overwrite values INSEE has revised. If nothing changed,
 the file is not touched. The update is wrapkit's `update_frame`: the file is
-sorted by idbank, title and date and has the same bytes on every run, and a
-stored file with other columns raises `wrapkit.incremental.SchemaChangeError`
-instead of being rewritten.
+sorted by idbank and date and has the same bytes on every run. A stored file
+with other columns, such as a wide one, raises
+`wrapkit.incremental.SchemaChangeError` (a `ValueError`) before any request and
+is left as it is.
 
 ```python
 client = InseeClient()
 client.update_csv("france.csv", ["001763852", "011818543"])  # first run
 changed = client.update_csv("france.csv")  # later: the rows added or revised
 ```
+
+The titles in the file are those INSEE has now, in the client's language. After
+a run with another `lang`, or when INSEE has renamed a series, every row takes
+its current title, once, and a warning in the log says so. The titles of series
+you did not ask for come with one more request per 400 of them. A new title is
+not a revision: `update_csv()` returns, and the command line counts, only new
+and changed values.
+
+### A CSV saved by another program
+
+Idbanks are text: `001763852`, not 1763852. A spreadsheet, or pandas without
+`dtype=str`, reads them as numbers and drops the leading zeros when it saves
+the file. `update_csv()` refuses such a file with a `ValueError`, before any
+request, because it would store those series a second time. These lines put the
+zeros back:
+
+```python
+import pandas as pd
+
+path = "france.csv"
+df = pd.read_csv(path, dtype=str)
+nine = df["idbank"].str.replace(r"\.0*$", "", regex=True).str.zfill(9)
+# Where a date is there under both spellings, the row with nine digits comes first.
+df = df.assign(short=df["idbank"] != nine, idbank=nine)
+# Where both copies are short, the first one in the file stays first: it is the
+# current one, since update_csv() sorts 001763852 before 1763852.
+df = df.sort_values(["idbank", "date", "short"], kind="stable")
+df = df.drop_duplicates(["idbank", "date"]).drop(columns="short")
+df.to_csv(path, index=False)
+```
+
+A file holds both spellings if version 0.2.0 or earlier updated it after the
+zeros were lost. The rows under the short number are then old copies: their
+values were never updated again. If such a file was saved by a spreadsheet once
+more, both copies have the short number.
+
+A number such as `1.2E+07` has lost digits and cannot be completed: delete its
+rows and name the idbank in the next update, which fetches the series whole.
+
+Dates that a spreadsheet rewrote, such as `01/11/2025`, are refused too: write
+them year first (`2025-11-01`). This line does it for dates with the day first
+(`"%m/%d/%Y"` is for the month first); put it before the one with `sort_values`:
+
+```python
+df["date"] = pd.to_datetime(df["date"], format="%d/%m/%Y").dt.strftime("%Y-%m-%d")
+```
+
+Any such file can also be deleted and created again, since INSEE sends every
+series from its first observation.
 
 ## Cache
 
@@ -118,7 +190,9 @@ process share the budget; separate processes are not coordinated.
 INSEE also limits the size of one answer: at most 400 idbanks (the client
 splits longer lists) and a few thousand series per dataflow query (INSEE's
 guide says 2,000, its portal 5,000); beyond that INSEE answers HTTP 413
-(`RequestTooLargeError`): narrow the key.
+(`RequestTooLargeError`): narrow the key, or use the smaller queries that INSEE
+suggests and the error message shows. For `/data/COM-EXT/.........TRUE`, that
+is `client.data("COM-EXT", ".........TRUE")`.
 
 HTTP 429 and gateway errors (502, 503, 504) and dropped connections are
 retried up to four times with a growing pause. To go slower, pass a lower

@@ -16,7 +16,8 @@ candidates for wrapkit.
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
-import datetime as dt  # For the date type hints
+import contextlib  # For days that do not exist
+import datetime as dt  # For the date type hints and checking days
 import re  # For INSEE's period label patterns
 from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
@@ -73,7 +74,18 @@ _BIMONTH = re.compile(r"^(\d{4})-B([1-6])$")
 # A month written the SDMX way, 2024-M06, which INSEE writes 2024-06.
 _SDMX_MONTH = re.compile(r"^(\d{4})-M(0[1-9]|1[0-2])$")
 
+# A day written another way than 2024-06-03: with its year first (20240603,
+# 2024/06/03, 2024-06-03T00:00:00) or last (03/06/2024).
+_YEAR_FIRST = re.compile(
+    r"^(\d{4})([-/.]?)(\d{2})\2(\d{2})(?:[T ]\d{2}:\d{2}[\d:.]*)?$"
+)
+_YEAR_LAST = re.compile(r"^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$")
+
 _PERIOD_HINT = "use 2024, 2024-S1, 2024-Q2, 2024-B3, 2024-06 or 2024-06-03."
+
+# The longest error text kept. A 413 lists the smaller queries to send instead,
+# and a large dataflow may need many.
+_ERROR_LENGTH = 500
 
 # The SDMX-ML message namespace (``mes:Error``).
 _MESSAGE = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"
@@ -103,6 +115,30 @@ def period_start(label: object) -> pd.Timestamp | None:
     return sdmx.period_start(text)
 
 
+def _days(text: str) -> list[str]:
+    """
+    This function returns the days a text can mean, for days not written ``2024-06-03``.
+
+    Args:
+        text: The text, stripped and in upper case.
+
+    Returns:
+        The days in ISO form: one for ``20240603`` or ``13/06/2024``, two for
+        ``03/06/2024`` (3 June or 6 March), none for anything else.
+    """
+    if m := _YEAR_FIRST.match(text):
+        readings = [(m[1], m[3], m[4])]
+    elif m := _YEAR_LAST.match(text):
+        readings = [(m[4], m[3], m[1]), (m[4], m[1], m[3])]
+    else:
+        return []
+    days = set()
+    for year, month, day in readings:
+        with contextlib.suppress(ValueError):  # no such day
+            days.add(dt.date(int(year), int(month), int(day)).isoformat())
+    return sorted(days)
+
+
 def period_bound(value: str | dt.date | None, name: str, *, end: bool) -> str | None:
     """
     This function checks a ``start``/``end`` argument and returns INSEE's query value.
@@ -110,7 +146,8 @@ def period_bound(value: str | dt.date | None, name: str, *, end: bool) -> str | 
     INSEE takes years, half-years, quarters, months (``2024-06``) and dates.
     It refuses a bimonthly label as a bound, so one becomes its first month
     (for ``start``) or its last month (for ``end``); ``2024-M06`` becomes
-    ``2024-06``.
+    ``2024-06``. A day may be written in any way that has one reading
+    (``20240603``, ``2024/06/03``, ``13/06/2024``).
 
     Args:
         value: A period label or a date, or ``None``.
@@ -121,7 +158,8 @@ def period_bound(value: str | dt.date | None, name: str, *, end: bool) -> str | 
         The value to send as ``startPeriod``/``endPeriod``, or ``None``.
 
     Raises:
-        ValueError: If the value is not a period label.
+        ValueError: If the value is not a period, or is a day with two
+            readings (``03/06/2024``).
     """
     if value is None or isinstance(value, dt.date):
         return sdmx.period_bound(value, name)
@@ -132,6 +170,12 @@ def period_bound(value: str | dt.date | None, name: str, *, end: bool) -> str | 
     if m := _SDMX_MONTH.match(text):
         return f"{m[1]}-{m[2]}"
     if sdmx.period_start(text) is None:
+        days = _days(text)
+        if len(days) == 1:
+            return days[0]
+        if days:
+            msg = f"{name}={value!r} can mean {' or '.join(days)}; write the one you mean."
+            raise ValueError(msg)
         msg = f"{name}={value!r} is not a period; {_PERIOD_HINT}"
         raise ValueError(msg)
     return text
@@ -157,6 +201,11 @@ def error_message(text: str) -> tuple[str, str] | None:
     """
     This function reads an SDMX ``mes:Error`` message.
 
+    A message can hold several texts: a query that is too large (code 510)
+    gets the smaller queries that split it, one path in each. They are joined
+    in order, up to 500 characters; none is cut in the middle, except a first
+    one longer than that.
+
     Args:
         text: An answer body.
 
@@ -173,8 +222,18 @@ def error_message(text: str) -> tuple[str, str] | None:
     found = root.find(f"{{{_MESSAGE}}}ErrorMessage")
     if found is None:
         return None
-    detail = found.findtext(f"{{{_COMMON}}}Text", default="")
-    return found.get("code", ""), " ".join(detail.split())
+    parts = [" ".join((t.text or "").split()) for t in found.iter(f"{{{_COMMON}}}Text")]
+    parts = [part for part in parts if part]
+    detail = ""
+    for i, part in enumerate(parts):
+        joined = f"{detail} {part}".strip()
+        if len(joined) > _ERROR_LENGTH:
+            detail = detail or f"{part[:_ERROR_LENGTH]}..."
+            if left := len(parts) - max(i, 1):
+                detail += f" (and {left} more)"
+            break
+        detail = joined
+    return found.get("code", ""), detail
 
 
 def _ordered(names: set[str], first: Sequence[str]) -> list[str]:

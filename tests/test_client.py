@@ -39,6 +39,7 @@ from tests.conftest import (
     add_route,  # For registering mocked answers
     add_structure,  # For registering the structure answer
     load,  # For loading fixtures
+    serve_series,  # For made-up answers
 )
 
 # --------------------------------------------------------------------------- #
@@ -261,6 +262,18 @@ def test_series_long_lists_are_split(client):
     assert len(frame) == 3
 
 
+@responses.activate
+def test_series_of_several_requests_are_sorted(client):
+    """This function checks that rows are sorted by idbank, then date, whatever the order asked for."""
+    wanted = [f"{n:09d}" for n in range(MAX_IDBANKS + 1, 0, -1)]
+    serve_series({b: {"2025-12": "2", "2025-11": "1"} for b in wanted})
+    frame = client.series(wanted)
+    assert len(responses.calls) == 2
+    assert frame["idbank"].tolist() == [b for b in sorted(wanted) for _ in range(2)]
+    assert frame["obs_value"].tolist() == [1, 2] * len(wanted)
+    assert frame.index.tolist() == list(range(len(frame)))
+
+
 # --------------------------------------------------------------------------- #
 # Errors
 # --------------------------------------------------------------------------- #
@@ -418,6 +431,39 @@ def test_codes_from_structure_and_from_codelist(client):
     assert freq.set_index("code").loc["B", "name"] == "Two-monthly"
     with pytest.raises(ValueError, match="no dimension 'NOPE'"):
         client.codes(FLOW, "NOPE")
+
+
+@responses.activate
+def test_names_in_french():
+    """This function checks that a French client gets French names for every dimension and its codes."""
+    add_structure(codes=True)
+    add_route("codelist/FR1/CL_PERIODICITE", "codelist_periodicite.xml")
+    with InseeClient(lang="fr") as client:
+        dims = client.dimensions(FLOW).set_index("dimension")
+        sexe = client.codes(FLOW, "SEXE").set_index("code")
+        freq = client.codes(FLOW, "FREQ").set_index("code")
+        structure = client.structure(FLOW, codes=True)
+    assert dims.loc["FREQ", "name"] == "Périodicité"
+    assert sexe.loc["1", "name"] == "Hommes"
+    assert freq.loc["T", "name"] == "Trimestrielle"
+    assert structure.name.startswith("Chômage")
+
+
+@responses.activate
+def test_english_name_where_the_french_one_is_empty():
+    """This function checks that a code or dimension without a French name shows its English one."""
+    text = load("structure_chomage_full.xml")
+    for french in ("Hommes", "Périodicité"):
+        assert f'<com:Name xml:lang="fr">{french}</com:Name>' in text
+        text = text.replace(
+            f'<com:Name xml:lang="fr">{french}</com:Name>', '<com:Name xml:lang="fr"/>'
+        )
+    add_route(f"dataflow/FR1/{FLOW}", text)
+    with InseeClient(lang="fr") as client:
+        dims = client.dimensions(FLOW).set_index("dimension")
+        sexe = client.codes(FLOW, "SEXE").set_index("code")
+    assert dims.loc["FREQ", "name"] == "Frequency"
+    assert sexe["name"].tolist()[:3] == ["Ensemble", "Men", "Femmes"]
 
 
 @responses.activate

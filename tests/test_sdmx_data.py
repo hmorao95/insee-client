@@ -57,6 +57,44 @@ def test_period_bound():
     assert period_bound(dt.date(2024, 6, 3), "end", end=True) == "2024-06-03"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "20260113",
+        "2026/01/13",
+        "2026.01.13",
+        "2026-01-13T05:30:00",
+        "2026-01-13 00:00",
+        "13/01/2026",
+        "13.1.2026",
+        "01/13/2026",
+    ],
+)
+def test_period_bound_reads_a_day_with_one_reading(text):
+    """This function checks that a day is accepted in every spelling that can mean only one."""
+    assert period_bound(text, "end", end=True) == "2026-01-13"
+
+
+def test_period_bound_same_day_and_month():
+    """This function checks that 05/05/2026 has one reading."""
+    assert period_bound("05/05/2026", "start", end=False) == "2026-05-05"
+
+
+@pytest.mark.parametrize("text", ["01/11/2026", "1.11.2026", "01-11-2026"])
+def test_period_bound_refuses_two_readings(text):
+    """This function checks that a day that can be 1 November or 11 January is refused."""
+    with pytest.raises(ValueError, match="2026-01-11 or 2026-11-01") as info:
+        period_bound(text, "start", end=False)
+    assert f"start={text!r}" in str(info.value)
+
+
+@pytest.mark.parametrize("text", ["20260230", "2026/1/13", "31/02/2026", "1/2/26"])
+def test_period_bound_refuses_other_days(text):
+    """This function checks that a day that does not exist or has a short year is not a period."""
+    with pytest.raises(ValueError, match="is not a period"):
+        period_bound(text, "start", end=False)
+
+
 def test_period_bound_rejects_text():
     """This function checks that a bound that is not a period is an error naming the argument."""
     with pytest.raises(ValueError, match=r"start='soon' is not a period"):
@@ -72,6 +110,44 @@ def test_error_message():
     code, text = error_message(load("error_key_parts.xml")) or ("", "")
     assert code == "150"
     assert "expecting 9 got 2" in text
+
+
+def _error(*texts):
+    """
+    This function returns a made-up error message in the layout of INSEE's.
+
+    Returns:
+        The message, with one ``Text`` element per text.
+    """
+    namespace = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1"
+    parts = "".join(
+        f'<com:Text xmlns:com="{namespace}/common">{text}</com:Text>' for text in texts
+    )
+    return (
+        f'<mes:Error xmlns:mes="{namespace}/message"><mes:ErrorMessage code="510">'
+        f"{parts}</mes:ErrorMessage></mes:Error>"
+    )
+
+
+def test_error_message_joins_every_text():
+    """This function checks that the smaller queries INSEE suggests follow its first sentence."""
+    body = _error(
+        "Trop volumineux.", " Requêtes :\n", "/data/X/.TRUE", "", "/data/X/.FALSE"
+    )
+    assert error_message(body) == (
+        "510",
+        "Trop volumineux. Requêtes : /data/X/.TRUE /data/X/.FALSE",
+    )
+
+
+def test_error_message_stays_readable():
+    """This function checks that a long list of queries is cut between two of them, and says so."""
+    paths = [f"/data/X/A{n:03d}.{'B' * 40}" for n in range(300)]
+    _, text = error_message(_error("Trop volumineux.", *paths)) or ("", "")
+    assert text == f"Trop volumineux. {' '.join(paths[:8])} (and 292 more)"
+    # A first text longer than that is cut itself.
+    _, text = error_message(_error("x" * 5000, "y")) or ("", "")
+    assert text == f"{'x' * 500}... (and 1 more)"
 
 
 @pytest.mark.parametrize(

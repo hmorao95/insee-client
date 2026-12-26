@@ -53,8 +53,10 @@ class RequestTooLargeError(InseeHTTPError):
     """
     This class is the error raised when a query matches more series than INSEE serves at once.
 
-    INSEE answers HTTP 413 (SDMX code 510). Narrow the key, or ask for fewer
-    idbanks.
+    INSEE answers HTTP 413 (SDMX code 510) and suggests smaller queries, which
+    the message shows as paths: for ``/data/COM-EXT/.........TRUE``, pass the
+    key ``.........TRUE`` to :meth:`~insee.InseeClient.data`. Or narrow the key
+    yourself.
     """
 
 

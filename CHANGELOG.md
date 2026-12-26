@@ -7,14 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+These faults are in every release so far. "Stored files" says how to recognise
+a file made with one of them and what to do with it.
+
+- `update_csv()` stored every observation a second time in a CSV that another
+  program had saved without the leading zeros of its idbanks (`1763852` for
+  `001763852`): pandas without `dtype=str` and spreadsheets do that. From then
+  on only the nine-digit copy was updated. Such a file now raises a
+  `ValueError` before any request and stays as it is; the same holds for any
+  other text in the column `idbank` (`1763852.0`, `1.2E+07`, a blank), for an
+  idbank that occurs twice at one date and for dates that are not written year
+  first. *Stored files:* a file is affected if it holds idbanks shorter
+  than nine digits, or if an idbank and a date occur twice. The rows under the
+  short number have old values. The README, under "A CSV saved by another
+  program", has the lines that remove them and put the zeros back.
+- `update_csv()` on a file without an `idbank` column, such as a wide export,
+  stopped with `KeyError: 'idbank'`, and the command line printed a traceback.
+  It raises `wrapkit.incremental.SchemaChangeError`, with or without idbanks
+  and before any request, and the command prints one line. *Stored files:* none
+  was changed by this fault.
+- `update_csv()` with a client in the other language than the file's reported
+  every fetched observation as added or revised, although INSEE had changed no
+  value, and left French and English titles in one file when only some of its
+  series were updated. Now every stored row takes the title in the client's
+  language, once, with one warning in the log, and only new and changed values
+  are returned and counted. The titles of series not asked for take one more
+  request per 400 of them. A series that INSEE renames is treated the same way.
+  *Stored files:* a file is affected if some of its titles are in French and
+  others in English. No value is wrong; run `update_csv(path)` once without
+  idbanks to give it one language.
+- The long frame of `series()` was not sorted by idbank, then date, as
+  documented, when more than 400 idbanks were asked for in another than rising
+  order. Each series was whole and in date order. *Stored files:* only the
+  order of the series differs in a long file written with `write()` or `--out`.
+  Tidy and wide files, and those of `update_csv()`, were always sorted.
+- `RequestTooLargeError` left out the smaller queries that INSEE suggests in
+  its answer. They now follow its first sentence in the message (up to 500
+  characters), ready to pass to `data()`. *Stored files:* none concerned.
+- With `lang="fr"`, `codes()` gave French names for the dimensions `FREQ`,
+  `REF_AREA` and `UNIT_MEASURE` and English ones for the others. All names of
+  `codes()`, `dimensions()` and `structure()` now follow the client's
+  language, with the English name where INSEE gives no French one. With
+  `lang="en"`, the default, nothing changes. *Stored files:* a list of codes
+  or dimensions saved with `--lang fr` has English names in part; save it
+  again if you use them.
+- The documentation listed six of INSEE's ten observation statuses and called
+  `A` "final" where INSEE says "normal value". Missing were `F` (forecast), `N`
+  (not significant), `Q` (missing; suppressed) and `U` (low reliability), which
+  most observations of the wholesale trade survey carry in the pandemic months
+  of 2020. The column `obs_status` itself was always complete.
+- On Windows, a table printed by the command line and redirected to a file or a
+  pipe (`insee series 001763852 > cpi.csv`) had an empty line after every row.
+  Files written with `--out` and `update-csv` are not concerned. *Stored
+  files:* delete the empty lines or run the command again. pandas skips them,
+  so its results are right.
+
 ### Changed
 
+- `start` and `end` take a day in every spelling with one reading, not only
+  `2026-11-13`: `20261113`, `2026/11/13`, `2026-11-13T00:00:00` and
+  `13/11/2026` too. A day with two readings, such as `01/11/2026`, is refused
+  as before, and the message names both.
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of
-  chaining `select_new`, `upsert` and `write_frame` itself. What it adds,
-  keeps and returns is unchanged, and so are the file's bytes (sorted by
-  idbank, title and date, `\n` line endings). A stored file with other
-  columns now raises `wrapkit.incremental.SchemaChangeError` and is left as
-  it is, instead of being rewritten in the tidy columns.
+  chaining `select_new`, `upsert` and `write_frame` itself. Apart from the
+  corrections above, what it adds, keeps and returns is unchanged, and so is
+  the file, sorted by idbank and date. Only its line endings change on Windows,
+  from `\r\n` to `\n`, at the first update that finds something new. A stored
+  file with other columns now raises `wrapkit.incremental.SchemaChangeError`
+  and is left as it is, instead of being rewritten in the tidy columns.
 - Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). Nothing changes for users of this package: 0.11 adds a
   shared update engine (`wrapkit.incremental.update_frame`) that a later release may use.
 - Require wrapkit 0.10 (`wrapkit>=0.10,<0.11`). Every answer the client

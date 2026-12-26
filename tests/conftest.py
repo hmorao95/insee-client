@@ -9,6 +9,7 @@ does: ``application/xml`` in UTF-8.
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import re  # For the route of made-up series
 from pathlib import Path  # For the fixtures folder and home paths
 from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
@@ -24,6 +25,8 @@ from insee.cli import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator  # For the generator fixture type hint
+
+    from requests import PreparedRequest  # For the request a callback answers
 
 # wrapkit's fixtures: a fresh throttle history, recorded sleeps, a fake home.
 pytest_plugins = ["wrapkit.testing"]
@@ -98,6 +101,45 @@ def add_structure(codes: bool = False) -> None:
         "structure_chomage_full.xml" if codes else "structure_chomage.xml",
         params={"references": "all" if codes else "datastructure"},
     )
+
+
+def serve_series(values: dict[str, dict[str, str]]) -> None:
+    """
+    This function serves made-up monthly series, in the layout of an idbank answer.
+
+    Each request gets the series it asks for; as at INSEE, unknown idbanks
+    are left out and a request for none known is a 404. A later call replaces
+    the answers of an earlier one.
+
+    Args:
+        values: The value of each month, newest first, by idbank.
+    """
+
+    def answer(request: PreparedRequest) -> tuple[int, dict[str, str], bytes]:
+        asked = str(request.url).split("/SERIES_BDM/")[1].split("?")[0].split("+")
+        series = "".join(
+            f'<Series IDBANK="{b}" FREQ="M" TITLE_FR="Titre {b}" TITLE_EN="Title {b}" '
+            'LAST_UPDATE="2026-01-15" UNIT_MEASURE="SO" UNIT_MULT="0" REF_AREA="FE" DECIMALS="1">'
+            + "".join(
+                f'<Obs TIME_PERIOD="{period}" OBS_VALUE="{value}" OBS_STATUS="A" OBS_QUAL="DEF" OBS_TYPE="A"/>'
+                for period, value in values[b].items()
+            )
+            + "</Series>"
+            for b in asked
+            if b in values
+        )
+        headers = {"Content-Type": "application/xml;charset=UTF-8"}
+        if not series:
+            return 404, headers, load("error_no_results.xml").encode("utf-8")
+        body = (
+            '<message:StructureSpecificData xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message">'
+            f"<message:DataSet>{series}</message:DataSet></message:StructureSpecificData>"
+        )
+        return 200, headers, body.encode("utf-8")
+
+    url = re.compile(re.escape(f"{BASE}/data/SERIES_BDM/"))
+    responses.remove(responses.GET, url)
+    responses.add_callback(responses.GET, url, callback=answer)
 
 
 @pytest.fixture
