@@ -635,7 +635,7 @@ class InseeClient(BaseClient):
                     frames.append(part)
         long = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
         if len(frames) > 1:
-            # Each answer is sorted, but the answers come in the order asked for.
+            # The parser sorts each answer; the answers follow the order asked for.
             long = long.sort_values(
                 [sdmx.KEY, sdmx.DATE], kind="stable", ignore_index=True
             )

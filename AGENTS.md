@@ -158,7 +158,10 @@ Checked live on 11 December 2026 with seventeen small, sequential requests
 
 - **Series by idbank:** `data/SERIES_BDM/{idbank}+{idbank}...`; at most 400
   idbanks a request (user guide). Unknown idbanks are dropped silently (HTTP
-  200 with the others); all unknown gives 404, SDMX code 100.
+  200 with the others); all unknown gives 404, SDMX code 100. The answer is
+  neither in the order asked for nor sorted (26 December 2026:
+  `011818543+001763852+010565710` came back as 010565710, 001763852,
+  011818543); `parse_structure_specific` sorts it.
 - **Data by dataflow:** `data/{dataflow}/{key}`, `all` (or no key) for every
   series; `FR1,ID,1.0` also works as the dataflow. Keys need exactly one part
   per dimension (else 400, code 150). At most 2,000 series a query (user

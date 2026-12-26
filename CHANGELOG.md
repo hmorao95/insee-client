@@ -16,9 +16,10 @@ a file made with one of them and what to do with it.
   program had saved without the leading zeros of its idbanks (`1763852` for
   `001763852`): pandas without `dtype=str` and spreadsheets do that. From then
   on only the nine-digit copy was updated. Such a file now raises a
-  `ValueError` before any request and stays as it is; the same holds for
-  idbanks saved as `1763852.0` or `1.2E+07` and for dates that are not written
-  year first. *Stored files:* a file is affected if it holds idbanks shorter
+  `ValueError` before any request and stays as it is; the same holds for any
+  other text in the column `idbank` (`1763852.0`, `1.2E+07`, a blank), for an
+  idbank that occurs twice at one date and for dates that are not written year
+  first. *Stored files:* a file is affected if it holds idbanks shorter
   than nine digits, or if an idbank and a date occur twice. The rows under the
   short number have old values. The README, under "A CSV saved by another
   program", has the lines that remove them and put the zeros back.
@@ -71,8 +72,9 @@ a file made with one of them and what to do with it.
   as before, and the message names both.
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of
   chaining `select_new`, `upsert` and `write_frame` itself. Apart from the
-  corrections above, what it adds, keeps and returns is unchanged, and so are
-  the file's bytes (sorted by idbank and date, `\n` line endings). A stored
+  corrections above, what it adds, keeps and returns is unchanged, and so is
+  the file, sorted by idbank and date. Only its line endings change on Windows,
+  from `\r\n` to `\n`, at the first update that finds something new. A stored
   file with other columns now raises `wrapkit.incremental.SchemaChangeError`
   and is left as it is, instead of being rewritten in the tidy columns.
 - Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). Nothing changes for users of this package: 0.11 adds a
