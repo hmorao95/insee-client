@@ -36,16 +36,26 @@ def _stored(path):
     return pd.read_csv(path, dtype=str)
 
 
-def _repair_lines():
+def _repair_lines(*, day_first=False):
     """
     This function returns the README's lines that put the leading zeros back.
 
+    Args:
+        day_first: Add the line for dates with the day first, where the
+            README says.
+
     Returns:
-        The Python code block under "A CSV saved by another program".
+        The Python code under "A CSV saved by another program".
     """
     readme = (Path(__file__).parents[1] / "README.md").read_text("utf-8")
     section = readme.split("### A CSV saved by another program", 1)[1]
-    return section.split("```python\n", 1)[1].split("```", 1)[0]
+    lines, dates = (
+        part.split("```", 1)[0] for part in section.split("```python\n")[1:3]
+    )
+    if not day_first:
+        return lines
+    before, after = lines.split("df = df.sort_values", 1)
+    return f"{before}{dates}df = df.sort_values{after}"
 
 
 # --------------------------------------------------------------------------- #
@@ -115,15 +125,53 @@ def test_readme_lines_remove_old_copies(client, tmp_path, monkeypatch, saved_aga
 
 
 @responses.activate
-def test_decimal_idbank_is_refused_and_repaired(client, tmp_path, monkeypatch):
+def test_readme_lines_keep_dates_of_the_short_copy(client, tmp_path, monkeypatch):
+    """This function checks that a date found only under the short number is not lost."""
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "france.csv"
+    serve_series(FIRST)
+    client.update_csv(path, [CPI, UNEMPLOYMENT])
+    good = _stored(path)
+    old = good.assign(idbank=good["idbank"].str.lstrip("0"))
+    newer = good[(good["idbank"] != CPI) | (good["date"] != "2025-11-01")]
+    pd.concat([newer, old]).to_csv(path, index=False)
+    exec(_repair_lines(), {})  # ruff: ignore[exec] - the README's own code
+    pd.testing.assert_frame_equal(_stored(path), good)
+
+
+@responses.activate
+def test_readme_line_for_dates(client, tmp_path, monkeypatch):
+    """This function checks a file with short numbers and the day first, as a spreadsheet saves it."""
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "france.csv"
+    serve_series(FIRST)
+    client.update_csv(path, [CPI, UNEMPLOYMENT])
+    good = _stored(path)
+    good.assign(
+        idbank=good["idbank"].str.lstrip("0"),
+        date=pd.to_datetime(good["date"]).dt.strftime("%d/%m/%Y"),
+    ).to_csv(path, index=False)
+    with pytest.raises(ValueError, match=r"1763852 is 001763852.*01/11/2025"):
+        client.update_csv(path)
+    exec(_repair_lines(day_first=True), {})  # ruff: ignore[exec] - the README's own code
+    pd.testing.assert_frame_equal(_stored(path), good)
+    assert client.update_csv(path).empty
+
+
+@pytest.mark.parametrize("decimals", [".", ".0", ".00"])
+@responses.activate
+def test_decimal_idbank_is_refused_and_repaired(
+    client, tmp_path, monkeypatch, decimals
+):
     """This function checks an idbank column saved as decimals, as pandas does when a cell is blank."""
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "france.csv"
     serve_series(FIRST)
     client.update_csv(path, [CPI, UNEMPLOYMENT])
     good = _stored(path)
-    pd.read_csv(path, dtype={"idbank": float}).to_csv(path, index=False)
-    with pytest.raises(ValueError, match=r"1763852\.0 is 001763852"):
+    decimal = good["idbank"].str.lstrip("0") + decimals
+    good.assign(idbank=decimal).to_csv(path, index=False)
+    with pytest.raises(ValueError, match=rf"1763852{re.escape(decimals)} is {CPI}"):
         client.update_csv(path, CPI)
     exec(_repair_lines(), {})  # ruff: ignore[exec] - the README's own code
     pd.testing.assert_frame_equal(_stored(path), good)

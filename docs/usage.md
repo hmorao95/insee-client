@@ -139,13 +139,14 @@ import pandas as pd
 
 path = "france.csv"
 df = pd.read_csv(path, dtype=str)
-nine = df["idbank"].str.removesuffix(".0").str.zfill(9)
-# If a series is there under both spellings, keep the rows with nine digits.
-df = df[(nine == df["idbank"]) | ~nine.isin(df["idbank"])].assign(idbank=nine)
-# If it is there twice under the short number, the first copy is the current one:
-# update_csv() sorts 001763852 before 1763852.
-df = df.sort_values(["idbank", "date"], kind="stable")
-df.drop_duplicates(["idbank", "date"]).to_csv(path, index=False)
+nine = df["idbank"].str.replace(r"\.0*$", "", regex=True).str.zfill(9)
+# Where a date is there under both spellings, the row with nine digits comes first.
+df = df.assign(short=df["idbank"] != nine, idbank=nine)
+# Where both copies are short, the first one in the file stays first: it is the
+# current one, since update_csv() sorts 001763852 before 1763852.
+df = df.sort_values(["idbank", "date", "short"], kind="stable")
+df = df.drop_duplicates(["idbank", "date"]).drop(columns="short")
+df.to_csv(path, index=False)
 ```
 
 A file holds both spellings if version 0.2.0 or earlier updated it after the
@@ -155,9 +156,17 @@ more, both copies have the short number.
 
 A number such as `1.2E+07` has lost digits and cannot be completed: delete its
 rows and name the idbank in the next update, which fetches the series whole.
+
 Dates that a spreadsheet rewrote, such as `01/11/2025`, are refused too: write
-them year first (`2025-11-01`). Any such file can also be deleted and created
-again, since INSEE sends every series from its first observation.
+them year first (`2025-11-01`). This line does it for dates with the day first
+(`"%m/%d/%Y"` is for the month first); put it before the one with `sort_values`:
+
+```python
+df["date"] = pd.to_datetime(df["date"], format="%d/%m/%Y").dt.strftime("%Y-%m-%d")
+```
+
+Any such file can also be deleted and created again, since INSEE sends every
+series from its first observation.
 
 ## Cache
 
