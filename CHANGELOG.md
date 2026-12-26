@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Fixed
 
 These faults are in every release so far. "Stored files" says how to recognise
@@ -170,6 +172,7 @@ a file made with one of them and what to do with it.
 - Network-free test suite on recorded answers, one opt-in live test, Sphinx
   docs, CI, docs and release-triggered publish workflows.
 
-[Unreleased]: https://github.com/hmorao95/insee-client/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/hmorao95/insee-client/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/hmorao95/insee-client/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/hmorao95/insee-client/compare/ac63c9b98998...v0.2.0
 [0.1.0]: https://github.com/hmorao95/insee-client/tree/ac63c9b98998
