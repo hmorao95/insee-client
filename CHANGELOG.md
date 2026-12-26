@@ -65,6 +65,10 @@ a file made with one of them and what to do with it.
 
 ### Changed
 
+- `start` and `end` take a day in every spelling with one reading, not only
+  `2026-11-13`: `20261113`, `2026/11/13`, `2026-11-13T00:00:00` and
+  `13/11/2026` too. A day with two readings, such as `01/11/2026`, is refused
+  as before, and the message names both.
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of
   chaining `select_new`, `upsert` and `write_frame` itself. Apart from the
   corrections above, what it adds, keeps and returns is unchanged, and so are

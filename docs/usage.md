@@ -42,7 +42,9 @@ What the options mean:
   case and order; those left out match any code. `None` asks for every series
   of the dataflow.
 - `start`, `end`: the first and last period, both inclusive: `2020`,
-  `2020-S1`, `2020-Q2`, `2020-B3` (sent as its months), `2020-06`, or a date.
+  `2020-S1`, `2020-Q2`, `2020-B3` (sent as its months), `2020-06`, or a date
+  (a date object or text such as `2020-06-03`). A day with two readings, such
+  as `03/06/2020`, is refused.
 - `first_n`, `last_n`: the oldest or latest N observations of each series.
 - `lang`: the language of series titles and of the names of dataflows,
   dimensions and codes, `"en"` (default) or `"fr"`. Where INSEE gives no name

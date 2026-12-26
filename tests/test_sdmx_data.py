@@ -57,6 +57,44 @@ def test_period_bound():
     assert period_bound(dt.date(2024, 6, 3), "end", end=True) == "2024-06-03"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "20260113",
+        "2026/01/13",
+        "2026.01.13",
+        "2026-01-13T05:30:00",
+        "2026-01-13 00:00",
+        "13/01/2026",
+        "13.1.2026",
+        "01/13/2026",
+    ],
+)
+def test_period_bound_reads_a_day_with_one_reading(text):
+    """This function checks that a day is accepted in every spelling that can mean only one."""
+    assert period_bound(text, "end", end=True) == "2026-01-13"
+
+
+def test_period_bound_same_day_and_month():
+    """This function checks that 05/05/2026 has one reading."""
+    assert period_bound("05/05/2026", "start", end=False) == "2026-05-05"
+
+
+@pytest.mark.parametrize("text", ["01/11/2026", "1.11.2026", "01-11-2026"])
+def test_period_bound_refuses_two_readings(text):
+    """This function checks that a day that can be 1 November or 11 January is refused."""
+    with pytest.raises(ValueError, match="2026-01-11 or 2026-11-01") as info:
+        period_bound(text, "start", end=False)
+    assert f"start={text!r}" in str(info.value)
+
+
+@pytest.mark.parametrize("text", ["20260230", "2026/1/13", "31/02/2026", "1/2/26"])
+def test_period_bound_refuses_other_days(text):
+    """This function checks that a day that does not exist or has a short year is not a period."""
+    with pytest.raises(ValueError, match="is not a period"):
+        period_bound(text, "start", end=False)
+
+
 def test_period_bound_rejects_text():
     """This function checks that a bound that is not a period is an error naming the argument."""
     with pytest.raises(ValueError, match=r"start='soon' is not a period"):
